@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Instant Virtual Predictor</title>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:16px;background:#101522;color:white;font-family:Arial}
@@ -19,20 +20,26 @@ button:disabled{opacity:.5}
 img{width:100%;border-radius:12px;margin-top:10px}
 #status{background:#101522;padding:13px;border-radius:9px}
 .result{line-height:1.8;font-size:16px}
-.pick{font-size:27px;font-weight:bold;text-align:center;padding:20px 8px;border-radius:12px;margin:15px 0;background:#101522}
+.pick{font-size:25px;font-weight:bold;text-align:center;padding:20px 8px;border-radius:12px;margin:15px 0;background:#101522}
 .home{color:#42e6ad}
 .away{color:#55b8ff}
 .draw{color:#ffd166}
 .no{color:#ff7777}
-.score{padding:10px;background:#101522;border-radius:8px;margin:7px 0}
+.score,.historyItem{padding:12px;background:#101522;border-radius:8px;margin:9px 0}
 .small{font-size:12px;color:#aebbd0;line-height:1.5}
+.good{color:#42e6ad}
+.bad{color:#ff7777}
+.pending{color:#ffd166}
+hr{border:0;border-top:1px solid #53617b;margin:15px 0}
 </style>
 </head>
+
 <body>
 
 <header>
 <h1>⚽ INSTANT VIRTUAL</h1>
 <p>Winner & Correct Score Predictor</p>
+<p class="small">100% Strict Filter + Historical Testing</p>
 </header>
 
 <div class="card">
@@ -54,6 +61,7 @@ img{width:100%;border-radius:12px;margin-top:10px}
 <input id="away" placeholder="Second team">
 
 <h3>1X2 Odds</h3>
+
 <label>Home Odds</label>
 <input id="homeOdds" type="number" step=".01">
 
@@ -64,6 +72,7 @@ img{width:100%;border-radius:12px;margin-top:10px}
 <input id="awayOdds" type="number" step=".01">
 
 <h3>Expected Goals</h3>
+
 <label>Home Expected Goals</label>
 <input id="homeGoals" type="number" min=".01" max="10" step=".1">
 
@@ -79,8 +88,58 @@ img{width:100%;border-radius:12px;margin-top:10px}
 <div id="result" class="result">Waiting for analysis...</div>
 </div>
 
+<div class="card">
+<h2>📊 HISTORICAL TESTING</h2>
+
+<div id="statistics" class="result">
+No historical predictions yet.
+</div>
+
+<hr>
+
+<h3>Saved Predictions</h3>
+<div id="history">No saved predictions yet.</div>
+
+<button onclick="clearHistory()" style="background:#a83c49;color:white">
+DELETE ALL HISTORY
+</button>
+
+<p class="small">
+Historical results are saved in this browser on this device.
+Deleting browser data may erase them.
+</p>
+</div>
+
 <script>
 const $=id=>document.getElementById(id);
+
+const STORAGE_KEY="instantVirtualHistoricalPredictions";
+
+let historyData=loadHistory();
+
+function loadHistory(){
+ try{
+  const data=JSON.parse(localStorage.getItem(STORAGE_KEY)||"[]");
+  return Array.isArray(data)?data:[];
+ }catch(e){
+  return [];
+ }
+}
+
+function saveHistory(){
+ localStorage.setItem(STORAGE_KEY,JSON.stringify(historyData));
+ renderHistory();
+}
+
+function escapeHTML(value){
+ return String(value).replace(/[&<>"']/g,c=>({
+  "&":"&amp;",
+  "<":"&lt;",
+  ">":"&gt;",
+  '"':"&quot;",
+  "'":"&#039;"
+ }[c]));
+}
 
 $("photo").addEventListener("change",()=>{
  const f=$("photo").files[0];
@@ -92,8 +151,10 @@ $("photo").addEventListener("change",()=>{
 
 function findTeams(text){
  const lines=text.split(/\n/).map(x=>x.trim()).filter(Boolean);
+
  for(const line of lines){
   const m=line.match(/^(.{2,35}?)\s+(?:vs?\.?|v)\s+(.{2,35})$/i);
+
   if(m){
    $("home").value=m[1].trim();
    $("away").value=m[2].trim();
@@ -104,7 +165,12 @@ function findTeams(text){
 
 async function readImage(){
  const file=$("photo").files[0];
- if(!file){$("status").textContent="Upload a screenshot first.";return;}
+
+ if(!file){
+  $("status").textContent="Upload a screenshot first.";
+  return;
+ }
+
  if(typeof Tesseract==="undefined"){
   $("status").textContent="OCR library unavailable. Check internet.";
   return;
@@ -115,6 +181,7 @@ async function readImage(){
 
  try{
   $("status").textContent="Preparing screenshot...";
+
   const img=new Image();
   img.src=URL.createObjectURL(file);
   await img.decode();
@@ -129,22 +196,27 @@ async function readImage(){
    corePath:"https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1/tesseract-core.wasm.js",
    langPath:"https://tessdata.projectnaptha.com/4.0.0",
    logger:m=>{
-    if(m.status)$("status").textContent=m.status+
-     (m.progress?" "+Math.round(m.progress*100)+"%":"");
+    if(m.status){
+     $("status").textContent=m.status+
+      (m.progress?" "+Math.round(m.progress*100)+"%":"");
+    }
    }
   });
 
   const r=await worker.recognize(canvas);
   $("ocrText").value=r.data.text||"";
   findTeams(r.data.text||"");
+
   $("status").textContent=r.data.text.trim()?
-   "Screenshot read. Check team names and enter odds.":
+   "Screenshot read. Check team names and enter correct odds.":
    "No readable text found.";
 
  }catch(e){
   $("status").textContent="OCR ERROR: "+e.message;
  }finally{
-  if(worker)try{await worker.terminate()}catch(e){}
+  if(worker){
+   try{await worker.terminate()}catch(e){}
+  }
   $("detect").disabled=false;
  }
 }
@@ -177,18 +249,24 @@ function analyse(){
  const ao=Number($("awayOdds").value);
 
  let odds="Not entered";
+
  if(ho>1&&dr>1&&ao>1){
   const h=1/ho,d=1/dr,a=1/ao,t=h+d+a;
-  odds="Home "+(h/t*100).toFixed(1)+"% | Draw "+
-   (d/t*100).toFixed(1)+"% | Away "+(a/t*100).toFixed(1)+"%";
+
+  odds="Home "+(h/t*100).toFixed(1)+
+   "% | Draw "+(d/t*100).toFixed(1)+
+   "% | Away "+(a/t*100).toFixed(1)+"%";
  }
 
- let scores=[],hw=0,dw=0,aw=0;
+ let scores=[];
+ let hw=0,dw=0,aw=0;
 
  for(let x=0;x<=12;x++){
   for(let y=0;y<=12;y++){
    const p=poisson(x,hg)*poisson(y,ag);
+
    scores.push({x,y,p});
+
    if(x>y)hw+=p;
    else if(x===y)dw+=p;
    else aw+=p;
@@ -196,26 +274,37 @@ function analyse(){
  }
 
  const total=hw+dw+aw;
- hw/=total;dw/=total;aw/=total;
+
+ hw/=total;
+ dw/=total;
+ aw/=total;
 
  const outcomes=[
-  {name:"HOME TO WIN",team:home,p:hw,cls:"home"},
-  {name:"DRAW",team:"DRAW",p:dw,cls:"draw"},
-  {name:"AWAY TO WIN",team:away,p:aw,cls:"away"}
+  {name:"HOME TO WIN",team:home,p:hw,cls:"home",code:"HOME"},
+  {name:"DRAW",team:"DRAW",p:dw,cls:"draw",code:"DRAW"},
+  {name:"AWAY TO WIN",team:away,p:aw,cls:"away",code:"AWAY"}
  ].sort((a,b)=>b.p-a.p);
 
  const best=outcomes[0];
+
  scores.sort((a,b)=>b.p-a.p);
 
- let html="<b>"+home+" vs "+away+"</b>";
+ const topScores=scores.slice(0,3);
 
- if(best.p>=.95){
-  html+='<div class="pick '+best.cls+'">95%+ MODEL ESTIMATE<br>'+
+ // 100% strict filter.
+ // Only a probability of effectively 100% passes.
+ const passes=best.p>=0.999999;
+
+ let html="<b>"+escapeHTML(home)+" vs "+
+  escapeHTML(away)+"</b>";
+
+ if(passes){
+  html+='<div class="pick '+best.cls+'">100% MODEL ESTIMATE<br>'+
    'PREDICTION: '+best.name+'<br>'+
-   '<span style="font-size:23px">'+best.team+'</span></div>';
+   '<span style="font-size:23px">'+escapeHTML(best.team)+'</span></div>';
  }else{
   html+='<div class="pick no">🚫 NO SAFE PREDICTION<br>'+
-   '<span style="font-size:17px">No outcome reached 95%</span></div>';
+   '<span style="font-size:17px">100% threshold not reached</span></div>';
  }
 
  html+="<b>Model outcome estimates</b><br>";
@@ -226,21 +315,192 @@ function analyse(){
  html+="<b>Odds-implied probabilities</b><br>"+odds+"<br><br>";
  html+="<b>Top 3 correct-score estimates</b><br>";
 
- scores.slice(0,3).forEach(s=>{
+ topScores.forEach(s=>{
   html+='<div class="score"><b>'+s.x+" - "+s.y+
    "</b> : "+(s.p*100).toFixed(2)+"% model estimate</div>";
  });
 
- html+='<p class="small">Important: These are mathematical estimates, not guaranteed results or proven 95% winning accuracy. The model assumes independent Poisson goal counts. Actual accuracy requires testing against historical virtual results.</p>';
+ html+='<p class="small">The 100% threshold is a strict mathematical filter, not a guarantee. These are model estimates based on entered expected goals. They are not verified predictions of SportyBet results.</p>';
 
  $("result").innerHTML=html;
+
+ // Save every analysed prediction automatically.
+ const record={
+  id:Date.now().toString()+Math.random().toString(36).slice(2),
+  home,
+  away,
+  date:new Date().toLocaleString(),
+  hg,
+  ag,
+  homeProbability:hw,
+  drawProbability:dw,
+  awayProbability:aw,
+  predictedWinner:best.code,
+  predictedWinnerName:best.name,
+  passed:passes,
+  topScores:topScores.map(s=>({
+   home:s.x,
+   away:s.y,
+   probability:s.p
+  })),
+  actualHome:null,
+  actualAway:null
+ };
+
+ historyData.unshift(record);
+ saveHistory();
+
+ $("result").innerHTML+=
+  '<p class="good"><b>✓ Prediction saved to Historical Testing.</b></p>';
+}
+
+function renderHistory(){
+ const settled=historyData.filter(r=>
+  r.actualHome!==null&&r.actualAway!==null
+ );
+
+ const correctWinners=settled.filter(r=>{
+  const actual=getOutcome(r.actualHome,r.actualAway);
+  return actual===r.predictedWinner;
+ });
+
+ const correctScores=settled.filter(r=>
+  r.topScores.some(s=>
+   s.home===r.actualHome&&s.away===r.actualAway
+  )
+ );
+
+ const winnerAccuracy=settled.length?
+  correctWinners.length/settled.length*100:0;
+
+ const scoreAccuracy=settled.length?
+  correctScores.length/settled.length*100:0;
+
+ $("statistics").innerHTML=
+  "<b>Total predictions:</b> "+historyData.length+"<br>"+
+  "<b>Results entered:</b> "+settled.length+"<br>"+
+  "<b>Pending results:</b> "+(historyData.length-settled.length)+"<br><br>"+
+  "<b>Correct winner predictions:</b> "+correctWinners.length+
+  " / "+settled.length+"<br>"+
+  "<b>Winner accuracy:</b> "+winnerAccuracy.toFixed(2)+"%<br><br>"+
+  "<b>Actual scores found in top 3:</b> "+correctScores.length+
+  " / "+settled.length+"<br>"+
+  "<b>Top-3 score accuracy:</b> "+scoreAccuracy.toFixed(2)+"%";
+
+ if(!historyData.length){
+  $("history").textContent="No saved predictions yet.";
+  return;
+ }
+
+ $("history").innerHTML=historyData.map(r=>{
+  const settled=r.actualHome!==null&&r.actualAway!==null;
+
+  const predictedScore=r.topScores.length?
+   r.topScores[0].home+" - "+r.topScores[0].away:"N/A";
+
+  let actualHTML="";
+
+  if(settled){
+   const actual=getOutcome(r.actualHome,r.actualAway);
+   const winnerCorrect=actual===r.predictedWinner;
+   const scoreCorrect=r.topScores.some(s=>
+    s.home===r.actualHome&&s.away===r.actualAway
+   );
+
+   actualHTML=
+    '<p><b>Actual score:</b> '+r.actualHome+
+    ' - '+r.actualAway+'</p>'+
+    '<p class="'+(winnerCorrect?"good":"bad")+'">Winner prediction: '+
+    (winnerCorrect?"CORRECT":"INCORRECT")+'</p>'+
+    '<p class="'+(scoreCorrect?"good":"bad")+'">Actual score in top 3: '+
+    (scoreCorrect?"YES":"NO")+'</p>';
+  }else{
+   actualHTML=
+    '<p class="pending">⏳ Awaiting actual result</p>'+
+    '<label>Actual Home Goals</label>'+
+    '<input type="number" min="0" step="1" id="ah_'+r.id+'" placeholder="Home score">'+
+    '<label>Actual Away Goals</label>'+
+    '<input type="number" min="0" step="1" id="aa_'+r.id+'" placeholder="Away score">'+
+    '<button onclick="settleResult(\''+r.id+'\')">SAVE ACTUAL RESULT</button>';
+  }
+
+  return '<div class="historyItem">'+
+   '<b>'+escapeHTML(r.home)+' vs '+escapeHTML(r.away)+'</b>'+
+   '<p class="small">'+escapeHTML(r.date)+'</p>'+
+   '<p><b>Predicted winner:</b> '+escapeHTML(r.predictedWinnerName)+'</p>'+
+   '<p><b>Top predicted score:</b> '+predictedScore+'</p>'+
+   '<p><b>100% filter:</b> '+(r.passed?
+    '<span class="good">PASSED</span>':
+    '<span class="bad">NO SAFE PREDICTION</span>')+'</p>'+
+   actualHTML+
+   '<button onclick="deletePrediction(\''+r.id+'\')" style="background:#53617b;color:white">DELETE THIS MATCH</button>'+
+   '</div>';
+ }).join("");
+}
+
+function getOutcome(home,away){
+ if(home>away)return "HOME";
+ if(home<away)return "AWAY";
+ return "DRAW";
+}
+
+function settleResult(id){
+ const r=historyData.find(x=>x.id===id);
+ if(!r)return;
+
+ const homeInput=$("ah_"+id);
+ const awayInput=$("aa_"+id);
+
+ if(!homeInput||!awayInput)return;
+
+ const h=homeInput.value;
+ const a=awayInput.value;
+
+ if(h===""||a===""){
+  alert("Enter both actual scores.");
+  return;
+ }
+
+ const homeScore=Number(h);
+ const awayScore=Number(a);
+
+ if(!Number.isInteger(homeScore)||!Number.isInteger(awayScore)||
+    homeScore<0||awayScore<0||homeScore>30||awayScore>30){
+  alert("Enter valid whole-number scores.");
+  return;
+ }
+
+ r.actualHome=homeScore;
+ r.actualAway=awayScore;
+
+ saveHistory();
+}
+
+function deletePrediction(id){
+ if(!confirm("Delete this prediction?"))return;
+
+ historyData=historyData.filter(r=>r.id!==id);
+ saveHistory();
+}
+
+function clearHistory(){
+ if(!confirm("Delete ALL historical predictions? This cannot be undone."))return;
+
+ historyData=[];
+ saveHistory();
 }
 
 function clearForm(){
- ["home","away","homeOdds","drawOdds","awayOdds","homeGoals","awayGoals"]
- .forEach(id=>$(id).value="");
+ [
+  "home","away","homeOdds","drawOdds","awayOdds",
+  "homeGoals","awayGoals"
+ ].forEach(id=>$(id).value="");
+
  $("result").textContent="Waiting for analysis...";
 }
+
+renderHistory();
 </script>
+
 </body>
  </html>
