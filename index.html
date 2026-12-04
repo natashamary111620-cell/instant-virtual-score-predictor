@@ -3,23 +3,28 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Instant Virtual Match Detector</title>
-
+<title>Instant Virtual AI Predictor</title>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
 
 <style>
 *{box-sizing:border-box}
-body{margin:0;padding:18px;background:#101522;color:white;font-family:Arial}
-header{text-align:center;padding:15px}
+body{margin:0;padding:16px;background:#101522;color:white;font-family:Arial}
+header{text-align:center;padding:12px}
 h1{color:#42e6ad}
-.card{background:#1d263a;padding:20px;border-radius:16px;margin:18px 0}
-input,button,textarea{width:100%;padding:14px;margin:8px 0;border-radius:10px;font-size:16px}
+.card{background:#1d263a;padding:18px;border-radius:16px;margin:16px 0}
+label{display:block;margin-top:12px;color:#cbd5e1}
+input,button,textarea{width:100%;padding:13px;margin:7px 0;border-radius:9px;font-size:16px}
 input,textarea{background:#101522;color:white;border:1px solid #53617b}
 button{background:#42e6ad;color:#06130e;border:0;font-weight:bold}
 button:disabled{opacity:.5}
 img{width:100%;border-radius:12px;margin-top:10px}
-#status{background:#101522;padding:15px;border-radius:10px;overflow-wrap:anywhere}
-.result{line-height:1.8;font-size:17px}
+#status{background:#101522;padding:13px;border-radius:9px;overflow-wrap:anywhere}
+.result{line-height:1.8;font-size:16px}
+.good{color:#42e6ad;font-weight:bold}
+.bad{color:#ff7777;font-weight:bold}
+.warning{color:#ffd166}
+.small{font-size:12px;color:#aebbd0;line-height:1.5}
+.score{padding:9px;background:#101522;border-radius:8px;margin:6px 0}
 </style>
 </head>
 
@@ -27,20 +32,21 @@ img{width:100%;border-radius:12px;margin-top:10px}
 
 <header>
 <h1>⚽ INSTANT VIRTUAL</h1>
-<p>Match Outcome & Correct Score Analysis</p>
+<p>Winner & Correct Score Predictor</p>
+<p class="small">Strict 95% model-estimate filter</p>
 </header>
 
 <div class="card">
-<h2>Upload Match Screenshot</h2>
+<h2>📸 Upload Match Screenshot</h2>
 <input type="file" id="photo" accept="image/*">
 <img id="preview" hidden>
-<button id="detect" onclick="readImage()">DETECT MATCH</button>
-<div id="status">Upload your screenshot to begin.</div>
-<textarea id="ocrText" rows="6" placeholder="Detected match information..."></textarea>
+<button id="detect" onclick="readImage()">READ SCREENSHOT</button>
+<div id="status">Upload your SportyBet screenshot.</div>
+<textarea id="ocrText" rows="5" placeholder="Screenshot text will appear here..."></textarea>
 </div>
 
 <div class="card">
-<h2>Match Details</h2>
+<h2>⚽ Match Details</h2>
 
 <label>Home Team</label>
 <input id="home" placeholder="Home team">
@@ -48,76 +54,79 @@ img{width:100%;border-radius:12px;margin-top:10px}
 <label>Away Team</label>
 <input id="away" placeholder="Away team">
 
-<label>Home Win Odds (1X2)</label>
-<input id="homeOdds" type="number" step="0.01">
+<h3>1X2 Odds</h3>
+<label>Home Win Odds</label>
+<input id="homeOdds" type="number" step="0.01" placeholder="Example: 1.66">
 
-<label>Draw Odds (1X2)</label>
-<input id="drawOdds" type="number" step="0.01">
+<label>Draw Odds</label>
+<input id="drawOdds" type="number" step="0.01" placeholder="Example: 4.12">
 
-<label>Away Win Odds (1X2)</label>
-<input id="awayOdds" type="number" step="0.01">
+<label>Away Win Odds</label>
+<input id="awayOdds" type="number" step="0.01" placeholder="Example: 4.93">
 
-<label>Home Expected Goals (optional)</label>
-<input id="homeGoals" type="number" step="0.1">
+<h3>Goal Estimates</h3>
+<p class="small">Enter expected goals based on reliable virtual-match statistics. Odds alone cannot provide these values.</p>
 
-<label>Away Expected Goals (optional)</label>
-<input id="awayGoals" type="number" step="0.1">
+<label>Home Expected Goals</label>
+<input id="homeGoals" type="number" min="0.01" max="10" step="0.1" placeholder="Example: 1.7">
+
+<label>Away Expected Goals</label>
+<input id="awayGoals" type="number" min="0.01" max="10" step="0.1" placeholder="Example: 1.2">
 
 <button onclick="analyse()">ANALYSE MATCH</button>
+<button onclick="clearForm()" style="background:#53617b;color:white">CLEAR DETAILS</button>
 </div>
 
 <div class="card">
-<h2>Detection Result</h2>
-<div id="result" class="result">Waiting for analysis...</div>
+<h2>📊 Prediction Result</h2>
+<div id="result" class="result">Waiting for match analysis...</div>
 </div>
 
 <script>
-const photo=document.getElementById("photo");
-const preview=document.getElementById("preview");
-const statusBox=document.getElementById("status");
-const detect=document.getElementById("detect");
+const $=id=>document.getElementById(id);
 
-photo.addEventListener("change",()=>{
- const file=photo.files[0];
+$("photo").addEventListener("change",()=>{
+ const file=$("photo").files[0];
  if(!file)return;
-
- preview.src=URL.createObjectURL(file);
- preview.hidden=false;
- statusBox.textContent="Screenshot loaded. Tap DETECT MATCH.";
+ $("preview").src=URL.createObjectURL(file);
+ $("preview").hidden=false;
+ $("status").textContent="Screenshot loaded. Tap READ SCREENSHOT.";
 });
+
+function escapeHTML(value){
+ return String(value).replace(/[&<>"']/g,c=>({
+ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+ })[c]);
+}
 
 function findTeams(text){
  const lines=text.split(/\n/).map(x=>x.trim()).filter(Boolean);
- const index=lines.findIndex(x=>/\b(vs\.?|v)\b/i.test(x));
-
- if(index>=0){
-  const parts=lines[index].split(/\s+(?:vs?\.?)\s+/i);
-
-  if(parts.length===2){
-   document.getElementById("home").value=parts[0].trim();
-   document.getElementById("away").value=parts[1].trim();
+ for(const line of lines){
+  const match=line.match(/^(.{2,35}?)\s+(?:vs?\.?|v)\s+(.{2,35})$/i);
+  if(match){
+   $("home").value=match[1].trim();
+   $("away").value=match[2].trim();
+   return;
   }
  }
 }
 
 async function readImage(){
- const file=photo.files[0];
-
+ const file=$("photo").files[0];
  if(!file){
-  statusBox.textContent="Please upload a screenshot.";
+  $("status").textContent="Upload a screenshot first.";
   return;
  }
-
  if(typeof Tesseract==="undefined"){
-  statusBox.textContent="OCR library failed to load. Check your internet connection.";
+  $("status").textContent="OCR library unavailable. Check your internet.";
   return;
  }
 
- detect.disabled=true;
+ $("detect").disabled=true;
  let worker;
 
  try{
-  statusBox.textContent="Preparing screenshot...";
+  $("status").textContent="Preparing screenshot...";
 
   const image=new Image();
   image.src=URL.createObjectURL(file);
@@ -126,130 +135,141 @@ async function readImage(){
   const canvas=document.createElement("canvas");
   canvas.width=image.naturalWidth;
   canvas.height=image.naturalHeight;
+  canvas.getContext("2d").drawImage(image,0,0);
 
-  const context=canvas.getContext("2d");
-  context.drawImage(image,0,0);
-
-  statusBox.textContent="Starting OCR engine...";
+  $("status").textContent="Starting text recognition...";
 
   worker=await Tesseract.createWorker("eng",1,{
    workerPath:"https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js",
-
    corePath:"https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1/tesseract-core.wasm.js",
-
    langPath:"https://tessdata.projectnaptha.com/4.0.0",
-
    logger:m=>{
     if(m.status){
-     statusBox.textContent=m.status+
-     (m.progress?" "+Math.round(m.progress*100)+"%":"");
+     $("status").textContent=m.status+
+      (m.progress?" "+Math.round(m.progress*100)+"%":"");
     }
    }
   });
 
-  statusBox.textContent="Reading screenshot...";
-
   const result=await worker.recognize(canvas);
   const text=result.data.text||"";
-
-  document.getElementById("ocrText").value=text;
+  $("ocrText").value=text;
 
   if(text.trim()){
    findTeams(text);
-   statusBox.textContent="Screenshot successfully read. Check the detected text.";
+   $("status").textContent="Screenshot read. Check the team names and enter the correct odds and goal estimates.";
   }else{
-   statusBox.textContent="No readable text found. Try another screenshot.";
+   $("status").textContent="No readable text found. Try a clearer screenshot.";
   }
 
  }catch(error){
-  statusBox.textContent="OCR ERROR: "+(error?.message||String(error));
+  $("status").textContent="OCR ERROR: "+(error.message||String(error));
  }finally{
   if(worker){
-   try{await worker.terminate();}catch(e){}
+   try{await worker.terminate()}catch(e){}
   }
-  detect.disabled=false;
+  $("detect").disabled=false;
  }
 }
 
+function poisson(k,lambda){
+ let p=Math.exp(-lambda);
+ for(let i=1;i<=k;i++)p*=lambda/i;
+ return p;
+}
+
 function analyse(){
- const home=document.getElementById("home").value.trim();
- const away=document.getElementById("away").value.trim();
-
- const oh=Number(document.getElementById("homeOdds").value);
- const od=Number(document.getElementById("drawOdds").value);
- const oa=Number(document.getElementById("awayOdds").value);
-
- const result=document.getElementById("result");
+ const home=$("home").value.trim();
+ const away=$("away").value.trim();
+ const hg=Number($("homeGoals").value);
+ const ag=Number($("awayGoals").value);
+ const result=$("result");
 
  if(!home||!away){
   result.textContent="Enter both team names.";
   return;
  }
 
- if(oh<=1||od<=1||oa<=1){
-  result.textContent="Enter all three valid 1X2 odds.";
+ if(!Number.isFinite(hg)||!Number.isFinite(ag)||hg<=0||ag<=0||hg>10||ag>10){
+  result.textContent="Enter valid expected goals for BOTH teams (above 0 and no more than 10).";
   return;
  }
 
- const h=1/oh,d=1/od,a=1/oa;
- const total=h+d+a;
+ const homeOdds=Number($("homeOdds").value);
+ const drawOdds=Number($("drawOdds").value);
+ const awayOdds=Number($("awayOdds").value);
 
- const probabilities=[
-  {name:"HOME WIN",value:h/total*100},
-  {name:"DRAW",value:d/total*100},
-  {name:"AWAY WIN",value:a/total*100}
- ].sort((x,y)=>y.value-x.value);
-
- let output="<b>"+home+" vs "+away+"</b><br>";
- output+="Home: "+(h/total*100).toFixed(1)+"%<br>";
- output+="Draw: "+(d/total*100).toFixed(1)+"%<br>";
- output+="Away: "+(a/total*100).toFixed(1)+"%<br><br>";
-
- output+="<b>Highest implied probability:</b><br>";
- output+=probabilities[0].name+" — "+probabilities[0].value.toFixed(1)+"%<br>";
-
- if(probabilities[0].value>=90){
-  output+="<br>90% odds-based threshold reached. This is not a guaranteed result.";
- }else{
-  output+="<br>NO 90% SIGNAL. No outcome meets your threshold.";
+ let oddsText="Odds not entered.";
+ if(homeOdds>1&&drawOdds>1&&awayOdds>1){
+  const h=1/homeOdds,d=1/drawOdds,a=1/awayOdds;
+  const total=h+d+a;
+  oddsText=
+   "Home: "+(h/total*100).toFixed(1)+"% | "+
+   "Draw: "+(d/total*100).toFixed(1)+"% | "+
+   "Away: "+(a/total*100).toFixed(1)+"%";
  }
 
- const hg=Number(document.getElementById("homeGoals").value);
- const ag=Number(document.getElementById("awayGoals").value);
+ let scores=[];
+ let homeWin=0,draw=0,awayWin=0;
 
- if(hg>0&&ag>0){
-  function poisson(k,l){
-   let p=Math.exp(-l);
-   for(let i=1;i<=k;i++)p*=l/i;
-   return p;
+ for(let x=0;x<=12;x++){
+  for(let y=0;y<=12;y++){
+   const p=poisson(x,hg)*poisson(y,ag);
+   scores.push({x,y,p});
+   if(x>y)homeWin+=p;
+   else if(x===y)draw+=p;
+   else awayWin+=p;
   }
-
-  let scores=[];
-
-  for(let x=0;x<=8;x++){
-   for(let y=0;y<=8;y++){
-    scores.push({
-     score:x+" - "+y,
-     probability:poisson(x,hg)*poisson(y,ag)
-    });
-   }
-  }
-
-  scores.sort((x,y)=>y.probability-x.probability);
-
-  output+="<br><br><b>Estimated correct scores:</b><br>";
-
-  scores.slice(0,3).forEach(s=>{
-   output+=s.score+" — "+(s.probability*100).toFixed(1)+"%<br>";
-  });
-
- }else{
-  output+="<br><br>Correct score estimates require expected goals for both teams.";
  }
 
- result.innerHTML=output;
+ const total=homeWin+draw+awayWin;
+ homeWin/=total;
+ draw/=total;
+ awayWin/=total;
+
+ const outcomes=[
+  {name:"HOME WIN",team:home,p:homeWin},
+  {name:"DRAW",team:"Draw",p:draw},
+  {name:"AWAY WIN",team:away,p:awayWin}
+ ].sort((a,b)=>b.p-a.p);
+
+ const best=outcomes[0];
+ scores.sort((a,b)=>b.p-a.p);
+
+ let html="<b>"+escapeHTML(home)+" vs "+escapeHTML(away)+"</b><br><br>";
+ html+="<b>Odds-implied probabilities:</b><br>"+oddsText+"<br><br>";
+
+ html+="<b>Goal-model outcome estimates:</b><br>";
+ html+="Home win: "+(homeWin*100).toFixed(2)+"%<br>";
+ html+="Draw: "+(draw*100).toFixed(2)+"%<br>";
+ html+="Away win: "+(awayWin*100).toFixed(2)+"%<br><br>";
+
+ html+="<b>Most likely outcome:</b><br>"+best.name+" — "+escapeHTML(best.team)+"<br>";
+ html+="Model estimate: "+(best.p*100).toFixed(2)+"%<br>";
+
+ if(best.p>=0.95){
+  html+='<p class="good">95%+ MODEL THRESHOLD REACHED</p>';
+ }else{
+  html+='<p class="bad">NO SAFE PREDICTION — Below 95%</p>';
+ }
+
+ html+="<br><b>Top 3 correct-score estimates:</b><br>";
+
+ scores.slice(0,3).forEach(s=>{
+  html+='<div class="score">'+s.x+" - "+s.y+
+   " : "+(s.p*100).toFixed(2)+"% model estimate</div>";
+ });
+
+ html+='<p class="warning">Important: These are mathematical model estimates, not proven winning probabilities or guarantees. The model assumes independent Poisson goal counts and needs reliable historical data and backtesting before its accuracy can be trusted.</p>';
+
+ result.innerHTML=html;
+}
+
+function clearForm(){
+ ["home","away","homeOdds","drawOdds","awayOdds","homeGoals","awayGoals"].forEach(id=>$(id).value="");
+ $("result").textContent="Waiting for match analysis...";
 }
 </script>
 
 </body>
-                     </html>
+ </html>
