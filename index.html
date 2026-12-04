@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Instant Virtual Score Predictor</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101522;color:white;font-family:Arial,sans-serif;padding:18px}
+.container{max-width:600px;margin:auto}
+h1{color:#42e8a3;text-align:center;font-size:25px}
+.card{background:#1c2638;padding:18px;border-radius:13px;margin:16px 0}
+input,button,textarea{width:100%;padding:13px;margin:7px 0;border-radius:8px;border:1px solid #39465b;font-size:15px}
+input,textarea{background:#101522;color:white}
+button{background:#42e8a3;color:#101522;font-weight:bold;border:0}
+.result{background:#101522;padding:12px;border-radius:8px;margin-top:10px}
+.small{color:#aab6c9;font-size:13px}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>⚽ INSTANT VIRTUAL</h1>
+<p style="text-align:center">Correct Score Analysis Engine</p>
+
+<div class="card">
+<h3>Match Analysis</h3>
+<input id="home" placeholder="Home team">
+<input id="away" placeholder="Away team">
+<textarea id="history" rows="5" placeholder="Enter previous results, one per line. Example: 2-1"></textarea>
+<button onclick="analyse()">ANALYSE MATCH</button>
+<div id="results" class="result">Waiting for match information...</div>
+</div>
+
+<div class="card">
+<h3>SHA-256 Hash Inspector</h3>
+<input id="hash" placeholder="Enter available game hash">
+<button onclick="inspectHash()">INSPECT HASH</button>
+<div id="hashResult" class="result">Hash information will appear here.</div>
+</div>
+
+<div class="card">
+<h3>Prediction History</h3>
+<div id="historyList">No predictions yet.</div>
+</div>
+
+<p class="small">Predictions are statistical estimates, not guaranteed outcomes. Hashes alone cannot reveal future scores.</p>
+</div>
+
+<script>
+let records=[];
+
+function analyse(){
+const home=document.getElementById("home").value.trim();
+const away=document.getElementById("away").value.trim();
+const raw=document.getElementById("history").value.trim();
+
+if(!home||!away||!raw){
+alert("Enter both teams and previous scores.");
+return;
+}
+
+const scores=raw.split(/\n/).map(x=>x.trim());
+const valid=scores.map(s=>{
+const m=s.match(/^(\d+)\s*-\s*(\d+)$/);
+return m?{a:+m[1],b:+m[2]}:null;
+}).filter(Boolean);
+
+if(valid.length<5){
+alert("Enter at least 5 valid previous scores.");
+return;
+}
+
+const avgA=valid.reduce((s,x)=>s+x.a,0)/valid.length;
+const avgB=valid.reduce((s,x)=>s+x.b,0)/valid.length;
+
+function poisson(k,lambda){
+return Math.exp(-lambda)*Math.pow(lambda,k)/factorial(k);
+}
+function factorial(n){
+let r=1;
+for(let i=2;i<=n;i++)r*=i;
+return r;
+}
+
+let predictions=[];
+for(let a=0;a<=5;a++){
+for(let b=0;b<=5;b++){
+predictions.push({
+score:a+"-"+b,
+prob:poisson(a,avgA)*poisson(b,avgB)
+});
+}
+}
+predictions.sort((a,b)=>b.prob-a.prob);
+
+const top=predictions.slice(0,3);
+const output=`
+<b>${home} vs ${away}</b><br><br>
+Average home goals: ${avgA.toFixed(2)}<br>
+Average away goals: ${avgB.toFixed(2)}<br><br>
+<b>Top statistical score estimates:</b><br>
+${top.map((p,i)=>
+`${i+1}. ${p.score} — ${(p.prob*100).toFixed(2)}%`
+).join("<br>")}
+<br><br><span class="small">These are estimates based on the supplied scores, not validated future-match probabilities.</span>
+`;
+document.getElementById("results").innerHTML=output;
+
+records.unshift(home+" vs "+away+" | "+top[0].score);
+document.getElementById("historyList").innerHTML=
+records.map(x=>"<div class='result'>"+x+"</div>").join("");
+}
+
+async function inspectHash(){
+const value=document.getElementById("hash").value.trim();
+const box=document.getElementById("hashResult");
+if(!value){
+box.textContent="Enter a hash first.";
+return;
+}
+const isHex=/^[a-f0-9]+$/i.test(value);
+let type="Unknown format";
+if(isHex&&value.length===40)type="Possible SHA-1";
+if(isHex&&value.length===64)type="Possible SHA-256";
+if(isHex&&value.length===128)type="Possible SHA-512";
+box.innerHTML="<b>Format:</b> "+type+
+"<br><b>Length:</b> "+value.length+
+" characters<br><br>A hash cannot be reversed to discover a future score.";
+}
+</script>
+</body>
+  </html>
