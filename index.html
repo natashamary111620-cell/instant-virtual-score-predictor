@@ -3,130 +3,380 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Instant Virtual Score Predictor</title>
+<title>Instant Virtual AI Analyzer</title>
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#101522;color:white;font-family:Arial,sans-serif;padding:18px}
-.container{max-width:600px;margin:auto}
-h1{color:#42e8a3;text-align:center;font-size:25px}
-.card{background:#1c2638;padding:18px;border-radius:13px;margin:16px 0}
-input,button,textarea{width:100%;padding:13px;margin:7px 0;border-radius:8px;border:1px solid #39465b;font-size:15px}
-input,textarea{background:#101522;color:white}
-button{background:#42e8a3;color:#101522;font-weight:bold;border:0}
-.result{background:#101522;padding:12px;border-radius:8px;margin-top:10px}
-.small{color:#aab6c9;font-size:13px}
+body{margin:0;background:#101522;color:white;font-family:Arial;padding:15px}
+main{max-width:650px;margin:auto}
+h1{text-align:center;color:#42e8a3}
+.card{background:#1c2638;padding:17px;border-radius:13px;margin:15px 0}
+input,textarea{width:100%;padding:12px;background:#101522;color:white;border:1px solid #39465b;border-radius:8px;margin-top:7px}
+button{width:100%;padding:14px;background:#42e8a3;border:0;border-radius:8px;font-weight:bold;margin-top:12px}
+label{display:block;margin-top:12px;color:#b9c7d9;font-size:13px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.result{background:#101522;padding:13px;border-radius:8px;margin-top:12px;line-height:1.7;overflow-wrap:anywhere}
+.small{font-size:12px;color:#9eacc0}
+.score{font-size:22px;color:#42e8a3;font-weight:bold}
+img{width:100%;border-radius:10px;margin-top:12px;display:none}
 </style>
 </head>
+
 <body>
-<div class="container">
+<main>
+
 <h1>⚽ INSTANT VIRTUAL</h1>
-<p style="text-align:center">Correct Score Analysis Engine</p>
+<p style="text-align:center;color:#aab6c9">
+Screenshot Recognition & Correct Score Analyzer
+</p>
 
 <div class="card">
-<h3>Match Analysis</h3>
+<h3>📸 Automatic Screenshot Reader</h3>
+
+<p class="small">
+Upload a screenshot from SportyBet Instant Football.
+</p>
+
+<input type="file" id="photo" accept="image/*">
+
+<img id="preview">
+
+<button onclick="readImage()">READ SCREENSHOT</button>
+
+<div id="progress" class="result">
+Waiting for screenshot...
+</div>
+
+<label>Recognized information (check and correct if necessary)</label>
+<textarea id="ocrText" rows="8"
+placeholder="Recognized screenshot information will appear here..."></textarea>
+
+<button onclick="extractData()">EXTRACT MATCH INFORMATION</button>
+</div>
+
+<div class="card">
+<h3>⚽ Match Information</h3>
+
+<label>Home Team</label>
 <input id="home" placeholder="Home team">
+
+<label>Away Team</label>
 <input id="away" placeholder="Away team">
-<textarea id="history" rows="5" placeholder="Enter previous results, one per line. Example: 2-1"></textarea>
-<button onclick="analyse()">ANALYSE MATCH</button>
-<div id="results" class="result">Waiting for match information...</div>
+
+<h3>SportyBet Statistics</h3>
+
+<div class="grid">
+<div>
+<label>Home goals - Home</label>
+<input id="hg" type="number" step=".1" value="0">
+</div>
+<div>
+<label>Away goals - Away</label>
+<input id="ag" type="number" step=".1" value="0">
+</div>
+<div>
+<label>Home goals - Overall</label>
+<input id="ho" type="number" step=".1" value="0">
+</div>
+<div>
+<label>Away goals - Overall</label>
+<input id="ao" type="number" step=".1" value="0">
+</div>
+</div>
+
+<label>Home Form (%)</label>
+<input id="hf" type="number" min="0" max="100" value="50">
+
+<label>Away Form (%)</label>
+<input id="af" type="number" min="0" max="100" value="50">
+
+<button onclick="predict()">ANALYSE CORRECT SCORE</button>
+
+<div id="output" class="result">
+Waiting for match information.
+</div>
 </div>
 
 <div class="card">
-<h3>SHA-256 Hash Inspector</h3>
-<input id="hash" placeholder="Enter available game hash">
-<button onclick="inspectHash()">INSPECT HASH</button>
-<div id="hashResult" class="result">Hash information will appear here.</div>
+<h3>🔐 SHA-256 Inspector</h3>
+<input id="hash" placeholder="Enter available hash">
+<button onclick="checkHash()">CHECK HASH</button>
+<div id="hashOutput" class="result"></div>
 </div>
 
 <div class="card">
-<h3>Prediction History</h3>
-<div id="historyList">No predictions yet.</div>
+<h3>📚 Prediction History</h3>
+<div id="history"></div>
+<button onclick="clearHistory()">CLEAR HISTORY</button>
 </div>
 
-<p class="small">Predictions are statistical estimates, not guaranteed outcomes. Hashes alone cannot reveal future scores.</p>
-</div>
+<p class="small">
+Predictions are statistical estimates, not guaranteed results.
+OCR reads visible information only. It cannot reveal hidden game seeds or predict a result from a hash alone.
+</p>
+
+</main>
 
 <script>
-let records=[];
 
-function analyse(){
-const home=document.getElementById("home").value.trim();
-const away=document.getElementById("away").value.trim();
-const raw=document.getElementById("history").value.trim();
+const $=id=>document.getElementById(id);
 
-if(!home||!away||!raw){
-alert("Enter both teams and previous scores.");
+$("photo").addEventListener("change",function(){
+const file=this.files[0];
+if(!file)return;
+
+const image=$("preview");
+image.src=URL.createObjectURL(file);
+image.style.display="block";
+});
+
+async function readImage(){
+
+const file=$("photo").files[0];
+
+if(!file){
+alert("Please upload a screenshot first.");
 return;
 }
 
-const scores=raw.split(/\n/).map(x=>x.trim());
-const valid=scores.map(s=>{
-const m=s.match(/^(\d+)\s*-\s*(\d+)$/);
-return m?{a:+m[1],b:+m[2]}:null;
-}).filter(Boolean);
-
-if(valid.length<5){
-alert("Enter at least 5 valid previous scores.");
+if(typeof Tesseract==="undefined"){
+$("progress").textContent="OCR library failed to load. Check your internet connection and refresh.";
 return;
 }
 
-const avgA=valid.reduce((s,x)=>s+x.a,0)/valid.length;
-const avgB=valid.reduce((s,x)=>s+x.b,0)/valid.length;
+$("progress").textContent="Loading image reader... Please wait.";
 
-function poisson(k,lambda){
-return Math.exp(-lambda)*Math.pow(lambda,k)/factorial(k);
+try{
+
+const result=await Tesseract.recognize(file,"eng",{
+logger:m=>{
+if(m.status==="recognizing text"){
+$("progress").textContent=
+"Reading screenshot: "+Math.round(m.progress*100)+"%";
 }
+}
+});
+
+$("ocrText").value=result.data.text;
+
+$("progress").textContent=
+"Screenshot reading complete. Review the extracted information.";
+
+extractData();
+
+}catch(error){
+
+$("progress").textContent=
+"Could not read screenshot. Try a clearer image.";
+
+}
+}
+
+function extractData(){
+
+const text=$("ocrText").value;
+const upper=text.toUpperCase();
+
+let match=upper.match(
+/([A-Z]{2,4})\s+VS\.?\s+([A-Z]{2,4})/
+);
+
+if(match){
+$("home").value=match[1];
+$("away").value=match[2];
+}
+
+let numbers=upper.match(
+/AVERAGE GOALS SCORED[\s\S]{0,300}/
+);
+
+if(numbers){
+
+let block=numbers[0];
+let overall=block.match(/OVERALL[\s\S]{0,40}/);
+let home=block.match(/HOME[\s\S]{0,40}/);
+let away=block.match(/AWAY[\s\S]{0,40}/);
+
+function values(section){
+return section?
+(section.match(/\d+\.\d+/g)||[]).slice(0,2):[];
+}
+
+let ov=values(overall&&overall[0]);
+let hm=values(home&&home[0]);
+let aw=values(away&&away[0]);
+
+if(ov.length===2){
+$("ho").value=ov[0];
+$("ao").value=ov[1];
+}
+
+if(hm.length===2){
+$("hg").value=hm[0];
+}
+
+if(aw.length===2){
+$("ag").value=aw[1];
+}
+
+}
+
+$("progress").textContent=
+"Extraction attempted. Check the team names and numbers before analysing.";
+
+}
+
 function factorial(n){
 let r=1;
 for(let i=2;i<=n;i++)r*=i;
 return r;
 }
 
-let predictions=[];
-for(let a=0;a<=5;a++){
-for(let b=0;b<=5;b++){
-predictions.push({
-score:a+"-"+b,
-prob:poisson(a,avgA)*poisson(b,avgB)
-});
-}
-}
-predictions.sort((a,b)=>b.prob-a.prob);
-
-const top=predictions.slice(0,3);
-const output=`
-<b>${home} vs ${away}</b><br><br>
-Average home goals: ${avgA.toFixed(2)}<br>
-Average away goals: ${avgB.toFixed(2)}<br><br>
-<b>Top statistical score estimates:</b><br>
-${top.map((p,i)=>
-`${i+1}. ${p.score} — ${(p.prob*100).toFixed(2)}%`
-).join("<br>")}
-<br><br><span class="small">These are estimates based on the supplied scores, not validated future-match probabilities.</span>
-`;
-document.getElementById("results").innerHTML=output;
-
-records.unshift(home+" vs "+away+" | "+top[0].score);
-document.getElementById("historyList").innerHTML=
-records.map(x=>"<div class='result'>"+x+"</div>").join("");
+function poisson(n,mean){
+return Math.exp(-mean)*Math.pow(mean,n)/factorial(n);
 }
 
-async function inspectHash(){
-const value=document.getElementById("hash").value.trim();
-const box=document.getElementById("hashResult");
-if(!value){
-box.textContent="Enter a hash first.";
+function predict(){
+
+let home=$("home").value.trim();
+let away=$("away").value.trim();
+
+if(!home||!away){
+alert("Enter both team names.");
 return;
 }
-const isHex=/^[a-f0-9]+$/i.test(value);
-let type="Unknown format";
-if(isHex&&value.length===40)type="Possible SHA-1";
-if(isHex&&value.length===64)type="Possible SHA-256";
-if(isHex&&value.length===128)type="Possible SHA-512";
-box.innerHTML="<b>Format:</b> "+type+
-"<br><b>Length:</b> "+value.length+
-" characters<br><br>A hash cannot be reversed to discover a future score.";
+
+let hg=+$("hg").value;
+let ag=+$("ag").value;
+let ho=+$("ho").value;
+let ao=+$("ao").value;
+let hf=+$("hf").value;
+let af=+$("af").value;
+
+if([hg,ag,ho,ao,hf,af].some(
+x=>!Number.isFinite(x)||x<0)||
+hg>10||ag>10||ho>10||ao>10||hf>100||af>100
+){
+alert("Check your statistics.");
+return;
 }
+
+if(!hg&&!ag&&!ho&&!ao){
+alert("Enter or extract goal statistics first.");
+return;
+}
+
+let adjustment=1+((hf-af)/100)*0.12;
+
+let homeGoals=Math.max(.15,
+((hg+ho)/2)*adjustment);
+
+let awayGoals=Math.max(.15,
+((ag+ao)/2)/adjustment);
+
+let scores=[];
+let total=0;
+let hw=0,dr=0,aw=0;
+
+for(let h=0;h<=8;h++){
+for(let a=0;a<=8;a++){
+
+let p=poisson(h,homeGoals)*poisson(a,awayGoals);
+
+scores.push({h,a,p});
+total+=p;
+
+if(h>a)hw+=p;
+else if(h===a)dr+=p;
+else aw+=p;
+
+}
+}
+
+scores.forEach(s=>s.p/=total);
+scores.sort((a,b)=>b.p-a.p);
+
+let top=scores.slice(0,3);
+
+let html=`<b>${home} vs ${away}</b><br>
+Estimated home goals: ${homeGoals.toFixed(2)}<br>
+Estimated away goals: ${awayGoals.toFixed(2)}<br><br>
+<b>TOP 3 SCORE ESTIMATES</b>`;
+
+top.forEach((s,i)=>{
+html+=`<div class="result">
+${i+1}. <span class="score">${s.h}-${s.a}</span><br>
+Estimated probability: ${(s.p*100).toFixed(2)}%
+</div>`;
+});
+
+html+=`<br><b>Match estimates</b><br>
+Home: ${(hw*100).toFixed(1)}%<br>
+Draw: ${(dr*100).toFixed(1)}%<br>
+Away: ${(aw*100).toFixed(1)}%`;
+
+$("output").innerHTML=html;
+
+let records=JSON.parse(localStorage.getItem("predictions")||"[]");
+
+records.unshift({
+match:home+" vs "+away,
+score:top[0].h+"-"+top[0].a,
+date:new Date().toLocaleString()
+});
+
+localStorage.setItem("predictions",JSON.stringify(records.slice(0,30)));
+
+showHistory();
+
+}
+
+function checkHash(){
+
+let value=$("hash").value.trim();
+
+let type="Unknown format";
+
+if(/^[a-f0-9]+$/i.test(value)){
+if(value.length===40)type="Possible SHA-1";
+if(value.length===64)type="Possible SHA-256";
+if(value.length===128)type="Possible SHA-512";
+}
+
+$("hashOutput").innerHTML=
+"Format: "+type+"<br>Length: "+value.length+
+" characters<br><br>A hash cannot be reversed to discover a future score.";
+
+}
+
+function showHistory(){
+
+let records=JSON.parse(localStorage.getItem("predictions")||"[]");
+
+$("history").innerHTML=records.length?
+records.map(x=>`
+<div class="result">
+<b>${x.match}</b><br>
+Predicted: ${x.score}<br>
+<span class="small">${x.date}</span>
+</div>`).join("")
+:"No predictions yet.";
+
+}
+
+function clearHistory(){
+
+if(confirm("Clear prediction history?")){
+localStorage.removeItem("predictions");
+showHistory();
+}
+
+}
+
+showHistory();
+
 </script>
 </body>
   </html>
