@@ -1,9 +1,13 @@
-<!DOCTYPE html><html lang="en">
+<!DOCTYPE html>
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Instant Virtual Match Detector</title>
-<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script><style>
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+
+<style>
 *{box-sizing:border-box}
 body{margin:0;padding:18px;background:#101522;color:white;font-family:Arial}
 header{text-align:center;padding:15px}
@@ -16,19 +20,29 @@ button:disabled{opacity:.5}
 img{width:100%;border-radius:12px;margin-top:10px}
 #status{background:#101522;padding:15px;border-radius:10px;overflow-wrap:anywhere}
 .result{line-height:1.8;font-size:17px}
-.small{font-size:13px;color:#b8c1d4}
-</style></head><body><header>
+</style>
+</head>
+
+<body>
+
+<header>
 <h1>⚽ INSTANT VIRTUAL</h1>
 <p>Match Outcome & Correct Score Analysis</p>
-</header><div class="card">
+</header>
+
+<div class="card">
 <h2>Upload Match Screenshot</h2>
 <input type="file" id="photo" accept="image/*">
 <img id="preview" hidden>
 <button id="detect" onclick="readImage()">DETECT MATCH</button>
 <div id="status">Upload your screenshot to begin.</div>
 <textarea id="ocrText" rows="6" placeholder="Detected match information..."></textarea>
-</div><div class="card">
-<h2>Match Details</h2><label>Home Team</label>
+</div>
+
+<div class="card">
+<h2>Match Details</h2>
+
+<label>Home Team</label>
 <input id="home" placeholder="Home team">
 
 <label>Away Team</label>
@@ -50,11 +64,14 @@ img{width:100%;border-radius:12px;margin-top:10px}
 <input id="awayGoals" type="number" step="0.1">
 
 <button onclick="analyse()">ANALYSE MATCH</button>
+</div>
 
-</div><div class="card">
+<div class="card">
 <h2>Detection Result</h2>
 <div id="result" class="result">Waiting for analysis...</div>
-</div><script>
+</div>
+
+<script>
 const photo=document.getElementById("photo");
 const preview=document.getElementById("preview");
 const statusBox=document.getElementById("status");
@@ -63,6 +80,7 @@ const detect=document.getElementById("detect");
 photo.addEventListener("change",()=>{
  const file=photo.files[0];
  if(!file)return;
+
  preview.src=URL.createObjectURL(file);
  preview.hidden=false;
  statusBox.textContent="Screenshot loaded. Tap DETECT MATCH.";
@@ -71,8 +89,10 @@ photo.addEventListener("change",()=>{
 function findTeams(text){
  const lines=text.split(/\n/).map(x=>x.trim()).filter(Boolean);
  const index=lines.findIndex(x=>/\b(vs\.?|v)\b/i.test(x));
+
  if(index>=0){
-  const parts=lines[index].split(/\bvs\.?\b|\bv\b/i);
+  const parts=lines[index].split(/\s+(?:vs?\.?)\s+/i);
+
   if(parts.length===2){
    document.getElementById("home").value=parts[0].trim();
    document.getElementById("away").value=parts[1].trim();
@@ -82,6 +102,7 @@ function findTeams(text){
 
 async function readImage(){
  const file=photo.files[0];
+
  if(!file){
   statusBox.textContent="Please upload a screenshot.";
   return;
@@ -93,13 +114,13 @@ async function readImage(){
  }
 
  detect.disabled=true;
- statusBox.textContent="Preparing screenshot...";
-
  let worker;
 
  try{
+  statusBox.textContent="Preparing screenshot...";
+
   const image=new Image();
-  image.src=preview.src;
+  image.src=URL.createObjectURL(file);
   await image.decode();
 
   const canvas=document.createElement("canvas");
@@ -109,14 +130,15 @@ async function readImage(){
   const context=canvas.getContext("2d");
   context.drawImage(image,0,0);
 
-  const png=canvas.toDataURL("image/png");
-
   statusBox.textContent="Starting OCR engine...";
 
   worker=await Tesseract.createWorker("eng",1,{
    workerPath:"https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js",
+
    corePath:"https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1/tesseract-core.wasm.js",
+
    langPath:"https://tessdata.projectnaptha.com/4.0.0",
+
    logger:m=>{
     if(m.status){
      statusBox.textContent=m.status+
@@ -125,14 +147,16 @@ async function readImage(){
    }
   });
 
-  const result=await worker.recognize(png);
+  statusBox.textContent="Reading screenshot...";
+
+  const result=await worker.recognize(canvas);
   const text=result.data.text||"";
 
   document.getElementById("ocrText").value=text;
 
   if(text.trim()){
    findTeams(text);
-   statusBox.textContent="Screenshot successfully read. Check the detected text and match details.";
+   statusBox.textContent="Screenshot successfully read. Check the detected text.";
   }else{
    statusBox.textContent="No readable text found. Try another screenshot.";
   }
@@ -201,6 +225,7 @@ function analyse(){
   }
 
   let scores=[];
+
   for(let x=0;x<=8;x++){
    for(let y=0;y<=8;y++){
     scores.push({
@@ -213,14 +238,18 @@ function analyse(){
   scores.sort((x,y)=>y.probability-x.probability);
 
   output+="<br><br><b>Estimated correct scores:</b><br>";
+
   scores.slice(0,3).forEach(s=>{
    output+=s.score+" — "+(s.probability*100).toFixed(1)+"%<br>";
   });
+
  }else{
   output+="<br><br>Correct score estimates require expected goals for both teams.";
  }
 
  result.innerHTML=output;
 }
-</script></body>
- </html>
+</script>
+
+</body>
+                     </html>
