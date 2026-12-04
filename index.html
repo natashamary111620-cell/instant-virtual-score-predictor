@@ -2,136 +2,74 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Instant Virtual Detector</title>
 
-<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
 
 <style>
 *{box-sizing:border-box}
-
 body{
-margin:0;
-padding:16px;
-background:#101522;
-color:white;
-font-family:Arial,sans-serif
+ margin:0;background:#101522;color:white;
+ font-family:Arial,sans-serif;padding:20px
 }
-
-main{max-width:600px;margin:auto}
-
-h1{
-text-align:center;
-color:#42e8a3;
-font-size:25px
-}
-
+header{text-align:center;padding:25px 0}
+h1{color:#42e6ad;font-size:27px}
+header p{color:#b8c1d4}
 .card{
-background:#1c2638;
-padding:18px;
-border-radius:13px;
-margin:17px 0
+ background:#1d263a;padding:22px;
+ border-radius:20px;margin-bottom:22px
 }
-
-input{
-width:100%;
-padding:13px;
-margin-top:8px;
-background:#101522;
-color:white;
-border:1px solid #46536a;
-border-radius:8px;
-font-size:16px
+h2{font-size:22px}
+input,button,textarea{
+ width:100%;padding:15px;margin:9px 0;
+ border-radius:12px;font-size:16px
 }
-
-label{
-display:block;
-margin-top:13px;
-font-size:13px;
-color:#bdc9d9
+input,textarea{
+ background:#101522;color:white;
+ border:1px solid #56617a
 }
-
 button{
-width:100%;
-padding:15px;
-margin-top:14px;
-border:0;
-border-radius:8px;
-background:#42e8a3;
-font-weight:bold;
-font-size:15px
+ background:#42e6ad;color:#06130e;
+ border:0;font-weight:bold
 }
-
-.result{
-background:#101522;
-padding:15px;
-border-radius:9px;
-margin-top:13px;
-line-height:1.8
+button:disabled{opacity:.5}
+img{width:100%;margin-top:12px;border-radius:12px}
+#status{
+ background:#101522;padding:18px;
+ border-radius:12px;margin-top:15px;
+ line-height:1.5;overflow-wrap:anywhere
 }
-
-.green{color:#42e8a3}
-.red{color:#ff6262}
-.yellow{color:#ffd166}
-
-.score{
-font-size:25px;
-font-weight:bold;
-color:#42e8a3
-}
-
-.small{
-font-size:12px;
-color:#9eacc0;
-line-height:1.6
-}
-
-img{
-width:100%;
-margin-top:12px;
-border-radius:9px;
-display:none
-}
-
-.grid{
-display:grid;
-grid-template-columns:1fr 1fr;
-gap:10px
-}
-
+label{display:block;margin-top:12px;color:#c5cde0}
+.result{font-size:18px;line-height:1.8}
+.small{font-size:13px;color:#b8c1d4}
 </style>
 </head>
 
 <body>
-<main>
 
+<header>
 <h1>⚽ INSTANT VIRTUAL</h1>
-
-<p style="text-align:center;color:#aab6c9">
-Winning & Correct Score Detector
-</p>
+<p>Winning & Correct Score Detector</p>
+</header>
 
 <div class="card">
-
-<h3>📸 Upload Match Screenshot</h3>
+<h2>📸 Upload Match Screenshot</h2>
 
 <input type="file" id="photo" accept="image/*">
 
-<img id="preview">
+<img id="preview" hidden>
 
-<button onclick="readImage()">
-DETECT MATCH
-</button>
+<button id="detect" onclick="readImage()">DETECT MATCH</button>
 
-<div id="status" class="result">
-Waiting for screenshot...
-</div>
+<div id="status">Upload a screenshot and tap DETECT MATCH.</div>
 
+<label>Recognised screenshot text</label>
+<textarea id="ocrText" rows="6" placeholder="Recognised text will appear here..."></textarea>
 </div>
 
 <div class="card">
-
-<h3>Detected Match Information</h3>
+<h2>⚽ Match Information</h2>
 
 <label>Home Team</label>
 <input id="home" placeholder="Home team">
@@ -139,366 +77,231 @@ Waiting for screenshot...
 <label>Away Team</label>
 <input id="away" placeholder="Away team">
 
-<h3>1X2 Odds</h3>
+<p class="small">
+Enter genuine 1X2 decimal odds from the match's 1X2 market.
+Do not enter Double Chance odds.
+</p>
 
-<div class="grid">
+<label>Home Win Odds</label>
+<input id="homeOdds" type="number" step="0.01" placeholder="Example: 2.10">
 
-<div>
-<label>Home odds</label>
-<input id="homeOdds" type="number" step=".01">
-</div>
+<label>Draw Odds</label>
+<input id="drawOdds" type="number" step="0.01" placeholder="Example: 3.20">
 
-<div>
-<label>Draw odds</label>
-<input id="drawOdds" type="number" step=".01">
-</div>
+<label>Away Win Odds</label>
+<input id="awayOdds" type="number" step="0.01" placeholder="Example: 3.50">
 
-<div>
-<label>Away odds</label>
-<input id="awayOdds" type="number" step=".01">
-</div>
+<label>Home Expected Goals (optional)</label>
+<input id="homeGoals" type="number" step="0.1" placeholder="Example: 1.5">
 
-</div>
+<label>Away Expected Goals (optional)</label>
+<input id="awayGoals" type="number" step="0.1" placeholder="Example: 1.0">
 
-<h3>Average Goals (Optional)</h3>
-
-<div class="grid">
-
-<div>
-<label>Home expected goals</label>
-<input id="homeGoals" type="number" step=".1">
-</div>
-
-<div>
-<label>Away expected goals</label>
-<input id="awayGoals" type="number" step=".1">
-</div>
-
-</div>
-
-<button onclick="analyse()">
-ANALYSE WINNING CHANCE
-</button>
-
-<div id="output" class="result">
-Waiting for match analysis...
-</div>
-
+<button onclick="analyse()">ANALYSE MATCH</button>
 </div>
 
 <div class="card">
-
-<h3>Screenshot Text</h3>
-
-<p class="small">
-Review what the screenshot reader detected.
-Correct any mistakes before analysing.
-</p>
-
-<textarea id="recognized"
-style="width:100%;height:130px;background:#101522;color:white;padding:10px;border-radius:8px"
-placeholder="Recognized match information..."></textarea>
-
+<h2>📊 Detection Result</h2>
+<div id="result" class="result">
+Waiting for match information...
+</div>
 </div>
 
-<p class="small">
-This system estimates probabilities from visible odds and supplied goal statistics. It cannot guarantee outcomes or discover hidden virtual-game results. A 90% threshold is a filter, not proof of a 90% chance.
-</p>
-
-</main>
-
 <script>
+const photo = document.getElementById("photo");
+const preview = document.getElementById("preview");
+const statusBox = document.getElementById("status");
+const detectButton = document.getElementById("detect");
 
-const $=id=>document.getElementById(id);
+photo.addEventListener("change", function(){
+ const file = this.files[0];
+ if(!file) return;
 
-let worker=null;
+ if(!file.type.startsWith("image/")){
+  statusBox.textContent = "Please select an image.";
+  return;
+ }
 
-$("photo").addEventListener("change",function(){
-
-const file=this.files[0];
-
-if(!file)return;
-
-const img=$("preview");
-
-img.src=URL.createObjectURL(file);
-img.style.display="block";
-
-$("status").textContent="Screenshot uploaded.";
-
+ preview.src = URL.createObjectURL(file);
+ preview.hidden = false;
+ statusBox.textContent = "Screenshot loaded. Tap DETECT MATCH.";
 });
+
+function showError(error){
+ let message = "Unknown error";
+ if(error){
+  message = error.message || String(error);
+ }
+ statusBox.textContent = "OCR ERROR: " + message;
+}
 
 async function readImage(){
+ const file = photo.files[0];
 
-const file=$("photo").files[0];
+ if(!file){
+  statusBox.textContent = "Please upload a screenshot first.";
+  return;
+ }
 
-if(!file){
-alert("Upload a screenshot first.");
-return;
+ if(typeof Tesseract === "undefined"){
+  statusBox.textContent =
+  "OCR library did not load. Check your internet connection and refresh the page.";
+  return;
+ }
+
+ detectButton.disabled = true;
+ statusBox.textContent = "Loading OCR engine... Please wait.";
+ document.getElementById("ocrText").value = "";
+
+ let worker;
+
+ try{
+  worker = await Tesseract.createWorker("eng", 1, {
+   workerPath:
+   "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js",
+
+   corePath:
+   "https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1/tesseract-core.wasm.js",
+
+   langPath:
+   "https://tessdata.projectnaptha.com/4.0.0",
+
+   logger: function(message){
+    if(message.status){
+     let percent = message.progress
+      ? Math.round(message.progress * 100)
+      : "";
+     statusBox.textContent =
+      message.status + (percent !== "" ? " " + percent + "%" : "");
+    }
+   }
+  });
+
+  statusBox.textContent = "Reading screenshot...";
+
+  const processed = await worker.recognize(file);
+  const text = processed.data.text || "";
+
+  document.getElementById("ocrText").value = text;
+
+  if(!text.trim()){
+   statusBox.textContent =
+    "Screenshot loaded, but no readable text was found. Try a clearer screenshot.";
+  }else{
+   statusBox.textContent =
+    "Screenshot read successfully. Check the recognised text below.";
+   findTeams(text);
+  }
+
+ }catch(error){
+  showError(error);
+
+ }finally{
+  if(worker){
+   try{await worker.terminate();}catch(e){}
+  }
+  detectButton.disabled = false;
+ }
 }
 
-if(typeof Tesseract==="undefined"){
-$("status").textContent="OCR library unavailable. Check internet.";
-return;
-}
+function findTeams(text){
+ const upper = text.toUpperCase();
 
-try{
+ const match = upper.match(
+  /\b([A-Z]{2,5})\s+(?:VS\.?|V)\s+([A-Z]{2,5})\b/
+ );
 
-$("status").textContent="Starting screenshot reader...";
-
-worker=await Tesseract.createWorker("eng",1,{
-
-workerPath:
-"https://cdn.jsdelivr.net/npm/tesseract.js@5.0.0/dist/worker.min.js",
-
-corePath:
-"https://cdn.jsdelivr.net/npm/tesseract.js-core@5.0.0",
-
-langPath:
-"https://tessdata.projectnaptha.com/4.0.0",
-
-logger:m=>{
-
-if(m.status==="recognizing text"){
-
-$("status").textContent=
-"Reading screenshot: "+
-Math.round(m.progress*100)+"%";
-
-}
-
-}
-
-});
-
-const result=await worker.recognize(file);
-
-const text=result.data.text;
-
-$("recognized").value=text;
-
-extractInformation(text);
-
-$("status").textContent=
-"Screenshot reading complete. Check detected information.";
-
-}catch(error){
-
-$("status").textContent=
-"OCR ERROR: "+error.message;
-
-}finally{
-
-if(worker){
-await worker.terminate();
-worker=null;
-}
-
-}
-
-}
-
-function extractInformation(text){
-
-const upper=text.toUpperCase();
-
-let teams=upper.match(
-/([A-Z]{2,4})\s+VS\.?\s+([A-Z]{2,4})/
-);
-
-if(teams){
-
-$("home").value=teams[1];
-$("away").value=teams[2];
-
-}
-
-function findOdds(){
-
-let lines=text.split("\n");
-
-for(let line of lines){
-
-let match=line.match(
-/(?:Home|Draw|Away)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)|(?:1X2)[^\n]*?([\d.]+)\s+([\d.]+)\s+([\d.]+)/
-);
-
-if(match){
-
-let vals=match.slice(1).filter(Boolean);
-
-if(vals.length===3){
-
-$("homeOdds").value=vals[0];
-$("drawOdds").value=vals[1];
-$("awayOdds").value=vals[2];
-
-return;
-
-}
-
-}
-
-}
-
-}
-
-findOdds();
-
-}
-
-function poisson(n,mean){
-
-let fact=1;
-
-for(let i=1;i<=n;i++){
-fact*=i;
-}
-
-return Math.exp(-mean)*Math.pow(mean,n)/fact;
-
+ if(match){
+  document.getElementById("home").value = match[1];
+  document.getElementById("away").value = match[2];
+ }
 }
 
 function analyse(){
+ const h = document.getElementById("home").value.trim();
+ const a = document.getElementById("away").value.trim();
 
-let home=$("home").value.trim();
-let away=$("away").value.trim();
+ const oh = Number(document.getElementById("homeOdds").value);
+ const od = Number(document.getElementById("drawOdds").value);
+ const oa = Number(document.getElementById("awayOdds").value);
 
-if(!home||!away){
+ let output = "";
 
-alert("Check the home and away teams.");
-return;
+ if(!h || !a){
+  output = "Enter both team names before analysing.";
+  document.getElementById("result").textContent = output;
+  return;
+ }
 
+ if(oh > 1 && od > 1 && oa > 1){
+  const ph = 1/oh;
+  const pd = 1/od;
+  const pa = 1/oa;
+  const total = ph+pd+pa;
+
+  const probs = [
+   {name:"HOME WIN",value:ph/total*100},
+   {name:"DRAW",value:pd/total*100},
+   {name:"AWAY WIN",value:pa/total*100}
+  ];
+
+  probs.sort((x,y)=>y.value-x.value);
+
+  output += "<b>"+h+" vs "+a+"</b><br>";
+  output += "Home: "+(ph/total*100).toFixed(1)+"%<br>";
+  output += "Draw: "+(pd/total*100).toFixed(1)+"%<br>";
+  output += "Away: "+(pa/total*100).toFixed(1)+"%<br><br>";
+
+  output += "<b>Highest implied probability:</b><br>";
+  output += probs[0].name+" — "+probs[0].value.toFixed(1)+"%<br>";
+
+  if(probs[0].value >= 90){
+   output += "<br>90% threshold reached. This is an odds-based signal, not a guarantee.";
+  }else{
+   output += "<br>NO 90% SIGNAL. No pick meets your threshold.";
+  }
+
+ }else{
+  output += "Enter all three valid 1X2 odds to calculate the outcome probabilities.";
+ }
+
+ const hg = Number(document.getElementById("homeGoals").value);
+ const ag = Number(document.getElementById("awayGoals").value);
+
+ if(hg > 0 && ag > 0){
+  const scores = [];
+
+  function poisson(k,lambda){
+   let p = Math.exp(-lambda);
+   for(let i=1;i<=k;i++) p *= lambda/i;
+   return p;
+  }
+
+  for(let x=0;x<=8;x++){
+   for(let y=0;y<=8;y++){
+    scores.push({
+     score:x+" - "+y,
+     probability:poisson(x,hg)*poisson(y,ag)
+    });
+   }
+  }
+
+  scores.sort((x,y)=>y.probability-x.probability);
+
+  output += "<br><br><b>Top estimated correct scores:</b><br>";
+
+  scores.slice(0,3).forEach(s=>{
+   output += s.score+" — "+
+   (s.probability*100).toFixed(1)+"%<br>";
+  });
+
+ }else{
+  output += "<br><br>Correct score unavailable: enter expected goals for both teams.";
+ }
+
+ document.getElementById("result").innerHTML = output;
 }
-
-let h=Number($("homeOdds").value);
-let d=Number($("drawOdds").value);
-let a=Number($("awayOdds").value);
-
-if(!h||!d||!a||h<=1||d<=1||a<=1){
-
-$("output").innerHTML=
-'<span class="yellow">NO SAFE PICK</span><br>'+
-'Valid 1X2 odds are required for this analysis.';
-
-return;
-
-}
-
-// Remove bookmaker margin from implied probabilities.
-
-let hp=1/h;
-let dp=1/d;
-let ap=1/a;
-
-let total=hp+dp+ap;
-
-hp=hp/total*100;
-dp=dp/total*100;
-ap=ap/total*100;
-
-let probabilities=[
-{name:"HOME WIN",p:hp},
-{name:"DRAW",p:dp},
-{name:"AWAY WIN",p:ap}
-];
-
-probabilities.sort((x,y)=>y.p-x.p);
-
-let best=probabilities[0];
-
-let html=`
-<b>${home} vs ${away}</b><br><br>
-
-<b>WINNING PROBABILITIES</b><br>
-
-Home: ${hp.toFixed(2)}%<br>
-Draw: ${dp.toFixed(2)}%<br>
-Away: ${ap.toFixed(2)}%<br><br>
-`;
-
-if(best.p>=90){
-
-html+=`
-<div class="result">
-<span class="green">STRONG STATISTICAL SIGNAL</span><br>
-${best.name}<br>
-Estimated probability: ${best.p.toFixed(2)}%
-</div>`;
-
-}else{
-
-html+=`
-<div class="result">
-<span class="red">NO SAFE PICK</span><br>
-Strongest outcome: ${best.name}<br>
-Estimated probability: ${best.p.toFixed(2)}%<br><br>
-Below the 90% threshold.
-</div>`;
-
-}
-
-// Correct score analysis
-
-let hg=Number($("homeGoals").value);
-let ag=Number($("awayGoals").value);
-
-if(hg>0&&ag>0&&hg<=8&&ag<=8){
-
-let scores=[];
-let totalScore=0;
-
-for(let x=0;x<=8;x++){
-
-for(let y=0;y<=8;y++){
-
-let p=poisson(x,hg)*poisson(y,ag);
-
-scores.push({x,y,p});
-
-totalScore+=p;
-
-}
-
-}
-
-scores.forEach(s=>s.p/=totalScore);
-
-scores.sort((x,y)=>y.p-x.p);
-
-html+=`<br><b>TOP 3 CORRECT SCORE ESTIMATES</b>`;
-
-scores.slice(0,3).forEach((s,i)=>{
-
-html+=`
-<div class="result">
-${i+1}. <span class="score">${s.x}-${s.y}</span><br>
-Estimated probability: ${(s.p*100).toFixed(2)}%
-</div>`;
-
-});
-
-}else{
-
-html+=`
-<br><div class="result">
-<span class="yellow">CORRECT SCORE UNAVAILABLE</span><br>
-Insufficient goal statistics for score modelling.
-</div>`;
-
-}
-
-html+=`
-<br><span class="small">
-Probabilities are estimates derived from supplied odds and statistics.
-They are not verified future-result probabilities.
-</span>
-`;
-
-$("output").innerHTML=html;
-
-}
-
 </script>
+
 </body>
   </html>
