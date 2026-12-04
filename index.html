@@ -2,110 +2,101 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Instant Virtual AI Predictor</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Instant Virtual Predictor</title>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
-
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:16px;background:#101522;color:white;font-family:Arial}
 header{text-align:center;padding:12px}
 h1{color:#42e6ad}
 .card{background:#1d263a;padding:18px;border-radius:16px;margin:16px 0}
-label{display:block;margin-top:12px;color:#cbd5e1}
+label{display:block;margin-top:12px}
 input,button,textarea{width:100%;padding:13px;margin:7px 0;border-radius:9px;font-size:16px}
 input,textarea{background:#101522;color:white;border:1px solid #53617b}
 button{background:#42e6ad;color:#06130e;border:0;font-weight:bold}
 button:disabled{opacity:.5}
 img{width:100%;border-radius:12px;margin-top:10px}
-#status{background:#101522;padding:13px;border-radius:9px;overflow-wrap:anywhere}
+#status{background:#101522;padding:13px;border-radius:9px}
 .result{line-height:1.8;font-size:16px}
-.good{color:#42e6ad;font-weight:bold}
-.bad{color:#ff7777;font-weight:bold}
-.warning{color:#ffd166}
+.pick{font-size:27px;font-weight:bold;text-align:center;padding:20px 8px;border-radius:12px;margin:15px 0;background:#101522}
+.home{color:#42e6ad}
+.away{color:#55b8ff}
+.draw{color:#ffd166}
+.no{color:#ff7777}
+.score{padding:10px;background:#101522;border-radius:8px;margin:7px 0}
 .small{font-size:12px;color:#aebbd0;line-height:1.5}
-.score{padding:9px;background:#101522;border-radius:8px;margin:6px 0}
 </style>
 </head>
-
 <body>
 
 <header>
 <h1>⚽ INSTANT VIRTUAL</h1>
 <p>Winner & Correct Score Predictor</p>
-<p class="small">Strict 95% model-estimate filter</p>
 </header>
 
 <div class="card">
-<h2>📸 Upload Match Screenshot</h2>
+<h2>📸 Upload Screenshot</h2>
 <input type="file" id="photo" accept="image/*">
 <img id="preview" hidden>
 <button id="detect" onclick="readImage()">READ SCREENSHOT</button>
-<div id="status">Upload your SportyBet screenshot.</div>
-<textarea id="ocrText" rows="5" placeholder="Screenshot text will appear here..."></textarea>
+<div id="status">Upload your match screenshot.</div>
+<textarea id="ocrText" rows="5" placeholder="Detected screenshot text"></textarea>
 </div>
 
 <div class="card">
-<h2>⚽ Match Details</h2>
+<h2>Match Details</h2>
 
 <label>Home Team</label>
-<input id="home" placeholder="Home team">
+<input id="home" placeholder="First team">
 
 <label>Away Team</label>
-<input id="away" placeholder="Away team">
+<input id="away" placeholder="Second team">
 
 <h3>1X2 Odds</h3>
-<label>Home Win Odds</label>
-<input id="homeOdds" type="number" step="0.01" placeholder="Example: 1.66">
+<label>Home Odds</label>
+<input id="homeOdds" type="number" step=".01">
 
 <label>Draw Odds</label>
-<input id="drawOdds" type="number" step="0.01" placeholder="Example: 4.12">
+<input id="drawOdds" type="number" step=".01">
 
-<label>Away Win Odds</label>
-<input id="awayOdds" type="number" step="0.01" placeholder="Example: 4.93">
+<label>Away Odds</label>
+<input id="awayOdds" type="number" step=".01">
 
-<h3>Goal Estimates</h3>
-<p class="small">Enter expected goals based on reliable virtual-match statistics. Odds alone cannot provide these values.</p>
-
+<h3>Expected Goals</h3>
 <label>Home Expected Goals</label>
-<input id="homeGoals" type="number" min="0.01" max="10" step="0.1" placeholder="Example: 1.7">
+<input id="homeGoals" type="number" min=".01" max="10" step=".1">
 
 <label>Away Expected Goals</label>
-<input id="awayGoals" type="number" min="0.01" max="10" step="0.1" placeholder="Example: 1.2">
+<input id="awayGoals" type="number" min=".01" max="10" step=".1">
 
 <button onclick="analyse()">ANALYSE MATCH</button>
-<button onclick="clearForm()" style="background:#53617b;color:white">CLEAR DETAILS</button>
+<button onclick="clearForm()" style="background:#53617b;color:white">CLEAR</button>
 </div>
 
 <div class="card">
-<h2>📊 Prediction Result</h2>
-<div id="result" class="result">Waiting for match analysis...</div>
+<h2>🏆 WINNER DETECTION</h2>
+<div id="result" class="result">Waiting for analysis...</div>
 </div>
 
 <script>
 const $=id=>document.getElementById(id);
 
 $("photo").addEventListener("change",()=>{
- const file=$("photo").files[0];
- if(!file)return;
- $("preview").src=URL.createObjectURL(file);
+ const f=$("photo").files[0];
+ if(!f)return;
+ $("preview").src=URL.createObjectURL(f);
  $("preview").hidden=false;
  $("status").textContent="Screenshot loaded. Tap READ SCREENSHOT.";
 });
 
-function escapeHTML(value){
- return String(value).replace(/[&<>"']/g,c=>({
- "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
- })[c]);
-}
-
 function findTeams(text){
  const lines=text.split(/\n/).map(x=>x.trim()).filter(Boolean);
  for(const line of lines){
-  const match=line.match(/^(.{2,35}?)\s+(?:vs?\.?|v)\s+(.{2,35})$/i);
-  if(match){
-   $("home").value=match[1].trim();
-   $("away").value=match[2].trim();
+  const m=line.match(/^(.{2,35}?)\s+(?:vs?\.?|v)\s+(.{2,35})$/i);
+  if(m){
+   $("home").value=m[1].trim();
+   $("away").value=m[2].trim();
    return;
   }
  }
@@ -113,12 +104,9 @@ function findTeams(text){
 
 async function readImage(){
  const file=$("photo").files[0];
- if(!file){
-  $("status").textContent="Upload a screenshot first.";
-  return;
- }
+ if(!file){$("status").textContent="Upload a screenshot first.";return;}
  if(typeof Tesseract==="undefined"){
-  $("status").textContent="OCR library unavailable. Check your internet.";
+  $("status").textContent="OCR library unavailable. Check internet.";
   return;
  }
 
@@ -127,54 +115,43 @@ async function readImage(){
 
  try{
   $("status").textContent="Preparing screenshot...";
-
-  const image=new Image();
-  image.src=URL.createObjectURL(file);
-  await image.decode();
+  const img=new Image();
+  img.src=URL.createObjectURL(file);
+  await img.decode();
 
   const canvas=document.createElement("canvas");
-  canvas.width=image.naturalWidth;
-  canvas.height=image.naturalHeight;
-  canvas.getContext("2d").drawImage(image,0,0);
-
-  $("status").textContent="Starting text recognition...";
+  canvas.width=img.naturalWidth;
+  canvas.height=img.naturalHeight;
+  canvas.getContext("2d").drawImage(img,0,0);
 
   worker=await Tesseract.createWorker("eng",1,{
    workerPath:"https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js",
    corePath:"https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1/tesseract-core.wasm.js",
    langPath:"https://tessdata.projectnaptha.com/4.0.0",
    logger:m=>{
-    if(m.status){
-     $("status").textContent=m.status+
-      (m.progress?" "+Math.round(m.progress*100)+"%":"");
-    }
+    if(m.status)$("status").textContent=m.status+
+     (m.progress?" "+Math.round(m.progress*100)+"%":"");
    }
   });
 
-  const result=await worker.recognize(canvas);
-  const text=result.data.text||"";
-  $("ocrText").value=text;
+  const r=await worker.recognize(canvas);
+  $("ocrText").value=r.data.text||"";
+  findTeams(r.data.text||"");
+  $("status").textContent=r.data.text.trim()?
+   "Screenshot read. Check team names and enter odds.":
+   "No readable text found.";
 
-  if(text.trim()){
-   findTeams(text);
-   $("status").textContent="Screenshot read. Check the team names and enter the correct odds and goal estimates.";
-  }else{
-   $("status").textContent="No readable text found. Try a clearer screenshot.";
-  }
-
- }catch(error){
-  $("status").textContent="OCR ERROR: "+(error.message||String(error));
+ }catch(e){
+  $("status").textContent="OCR ERROR: "+e.message;
  }finally{
-  if(worker){
-   try{await worker.terminate()}catch(e){}
-  }
+  if(worker)try{await worker.terminate()}catch(e){}
   $("detect").disabled=false;
  }
 }
 
-function poisson(k,lambda){
- let p=Math.exp(-lambda);
- for(let i=1;i<=k;i++)p*=lambda/i;
+function poisson(k,l){
+ let p=Math.exp(-l);
+ for(let i=1;i<=k;i++)p*=l/i;
  return p;
 }
 
@@ -183,93 +160,87 @@ function analyse(){
  const away=$("away").value.trim();
  const hg=Number($("homeGoals").value);
  const ag=Number($("awayGoals").value);
- const result=$("result");
 
  if(!home||!away){
-  result.textContent="Enter both team names.";
+  $("result").textContent="Enter both team names.";
   return;
  }
 
- if(!Number.isFinite(hg)||!Number.isFinite(ag)||hg<=0||ag<=0||hg>10||ag>10){
-  result.textContent="Enter valid expected goals for BOTH teams (above 0 and no more than 10).";
+ if(!Number.isFinite(hg)||!Number.isFinite(ag)||
+    hg<=0||ag<=0||hg>10||ag>10){
+  $("result").textContent="Enter valid expected goals for both teams.";
   return;
  }
 
- const homeOdds=Number($("homeOdds").value);
- const drawOdds=Number($("drawOdds").value);
- const awayOdds=Number($("awayOdds").value);
+ const ho=Number($("homeOdds").value);
+ const dr=Number($("drawOdds").value);
+ const ao=Number($("awayOdds").value);
 
- let oddsText="Odds not entered.";
- if(homeOdds>1&&drawOdds>1&&awayOdds>1){
-  const h=1/homeOdds,d=1/drawOdds,a=1/awayOdds;
-  const total=h+d+a;
-  oddsText=
-   "Home: "+(h/total*100).toFixed(1)+"% | "+
-   "Draw: "+(d/total*100).toFixed(1)+"% | "+
-   "Away: "+(a/total*100).toFixed(1)+"%";
+ let odds="Not entered";
+ if(ho>1&&dr>1&&ao>1){
+  const h=1/ho,d=1/dr,a=1/ao,t=h+d+a;
+  odds="Home "+(h/t*100).toFixed(1)+"% | Draw "+
+   (d/t*100).toFixed(1)+"% | Away "+(a/t*100).toFixed(1)+"%";
  }
 
- let scores=[];
- let homeWin=0,draw=0,awayWin=0;
+ let scores=[],hw=0,dw=0,aw=0;
 
  for(let x=0;x<=12;x++){
   for(let y=0;y<=12;y++){
    const p=poisson(x,hg)*poisson(y,ag);
    scores.push({x,y,p});
-   if(x>y)homeWin+=p;
-   else if(x===y)draw+=p;
-   else awayWin+=p;
+   if(x>y)hw+=p;
+   else if(x===y)dw+=p;
+   else aw+=p;
   }
  }
 
- const total=homeWin+draw+awayWin;
- homeWin/=total;
- draw/=total;
- awayWin/=total;
+ const total=hw+dw+aw;
+ hw/=total;dw/=total;aw/=total;
 
  const outcomes=[
-  {name:"HOME WIN",team:home,p:homeWin},
-  {name:"DRAW",team:"Draw",p:draw},
-  {name:"AWAY WIN",team:away,p:awayWin}
+  {name:"HOME TO WIN",team:home,p:hw,cls:"home"},
+  {name:"DRAW",team:"DRAW",p:dw,cls:"draw"},
+  {name:"AWAY TO WIN",team:away,p:aw,cls:"away"}
  ].sort((a,b)=>b.p-a.p);
 
  const best=outcomes[0];
  scores.sort((a,b)=>b.p-a.p);
 
- let html="<b>"+escapeHTML(home)+" vs "+escapeHTML(away)+"</b><br><br>";
- html+="<b>Odds-implied probabilities:</b><br>"+oddsText+"<br><br>";
+ let html="<b>"+home+" vs "+away+"</b>";
 
- html+="<b>Goal-model outcome estimates:</b><br>";
- html+="Home win: "+(homeWin*100).toFixed(2)+"%<br>";
- html+="Draw: "+(draw*100).toFixed(2)+"%<br>";
- html+="Away win: "+(awayWin*100).toFixed(2)+"%<br><br>";
-
- html+="<b>Most likely outcome:</b><br>"+best.name+" — "+escapeHTML(best.team)+"<br>";
- html+="Model estimate: "+(best.p*100).toFixed(2)+"%<br>";
-
- if(best.p>=0.95){
-  html+='<p class="good">95%+ MODEL THRESHOLD REACHED</p>';
+ if(best.p>=.95){
+  html+='<div class="pick '+best.cls+'">95%+ MODEL ESTIMATE<br>'+
+   'PREDICTION: '+best.name+'<br>'+
+   '<span style="font-size:23px">'+best.team+'</span></div>';
  }else{
-  html+='<p class="bad">NO SAFE PREDICTION — Below 95%</p>';
+  html+='<div class="pick no">🚫 NO SAFE PREDICTION<br>'+
+   '<span style="font-size:17px">No outcome reached 95%</span></div>';
  }
 
- html+="<br><b>Top 3 correct-score estimates:</b><br>";
+ html+="<b>Model outcome estimates</b><br>";
+ html+="HOME TO WIN: "+(hw*100).toFixed(2)+"%<br>";
+ html+="DRAW: "+(dw*100).toFixed(2)+"%<br>";
+ html+="AWAY TO WIN: "+(aw*100).toFixed(2)+"%<br><br>";
+
+ html+="<b>Odds-implied probabilities</b><br>"+odds+"<br><br>";
+ html+="<b>Top 3 correct-score estimates</b><br>";
 
  scores.slice(0,3).forEach(s=>{
-  html+='<div class="score">'+s.x+" - "+s.y+
-   " : "+(s.p*100).toFixed(2)+"% model estimate</div>";
+  html+='<div class="score"><b>'+s.x+" - "+s.y+
+   "</b> : "+(s.p*100).toFixed(2)+"% model estimate</div>";
  });
 
- html+='<p class="warning">Important: These are mathematical model estimates, not proven winning probabilities or guarantees. The model assumes independent Poisson goal counts and needs reliable historical data and backtesting before its accuracy can be trusted.</p>';
+ html+='<p class="small">Important: These are mathematical estimates, not guaranteed results or proven 95% winning accuracy. The model assumes independent Poisson goal counts. Actual accuracy requires testing against historical virtual results.</p>';
 
- result.innerHTML=html;
+ $("result").innerHTML=html;
 }
 
 function clearForm(){
- ["home","away","homeOdds","drawOdds","awayOdds","homeGoals","awayGoals"].forEach(id=>$(id).value="");
- $("result").textContent="Waiting for match analysis...";
+ ["home","away","homeOdds","drawOdds","awayOdds","homeGoals","awayGoals"]
+ .forEach(id=>$(id).value="");
+ $("result").textContent="Waiting for analysis...";
 }
 </script>
-
 </body>
  </html>
