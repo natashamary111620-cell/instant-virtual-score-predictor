@@ -53,17 +53,14 @@ function oddsIn(s){
 
 function isMatchLine(s){
  return /\b(?:vs?\.?|v)\b/i.test(s) &&
-        !/\b(?:double chance|1x2|correct score|total goals)\b/i.test(s);
+ !/\b(?:double chance|1x2|correct score|total goals)\b/i.test(s);
 }
 
 function detectMarket(lines){
  const all=lines.join(" ").toLowerCase();
-
- if(/double\s*chance|\b1x\b|\bx2\b/.test(all) &&
-    !/\b1x2\b/.test(all)) return "DOUBLE CHANCE";
-
+ if(/double\s*chance|\b1x\b|\bx2\b/.test(all) && !/\b1x2\b/.test(all))
+ return "DOUBLE CHANCE";
  if(/\b1x2\b|home\s+draw\s+away/.test(all)) return "1X2";
-
  return "UNKNOWN";
 }
 
@@ -78,8 +75,6 @@ function splitTeams(s){
  return {home,away};
 }
 
-/* Each match owns its own block.
-   Odds collection stops immediately at the next match. */
 function extractMatches(lines){
  let starts=[];
  lines.forEach((line,i)=>{
@@ -87,24 +82,17 @@ function extractMatches(lines){
  });
 
  let output=[];
-
  for(let n=0;n<starts.length;n++){
   let start=starts[n];
   let end=n+1<starts.length?starts[n+1]:lines.length;
-  let teamLine=lines[start];
-  let teams=splitTeams(teamLine);
+  let teams=splitTeams(lines[start]);
   if(!teams)continue;
 
   let block=lines.slice(start,end);
   let found=[];
+  for(let line of block) found.push(...oddsIn(line));
 
-  for(let line of block){
-   found.push(...oddsIn(line));
-  }
-
-  // Remove duplicate OCR readings while preserving order.
   found=found.filter((v,i,a)=>a.indexOf(v)===i);
-
   output.push({
    home:teams.home,
    away:teams.away,
@@ -121,7 +109,6 @@ function normalise(values){
 }
 
 function scoreForOutcome(outcome){
- // These are illustrative score guesses, not calculated certainties.
  if(outcome==="HOME WIN")return "2 - 1";
  if(outcome==="DRAW")return "1 - 1";
  if(outcome==="AWAY WIN")return "1 - 2";
@@ -133,38 +120,30 @@ function scoreForOutcome(outcome){
 
 function predict(match,market){
  const o=match.odds;
+ if(o.length!==3)return null;
 
- if(market==="1X2"){
-  if(o.length!==3)return null;
-  const p=normalise(o);
-  const names=["HOME WIN","DRAW","AWAY WIN"];
-  let best=p.indexOf(Math.max(...p));
-  return {
-   pick:names[best],
-   signal:(p[best]*100).toFixed(1)+"%",
-   score:scoreForOutcome(names[best]),
-   odds:o[best]
-  };
- }
+ const p=normalise(o);
+ const names=market==="1X2"
+ ?["HOME WIN","DRAW","AWAY WIN"]
+ :market==="DOUBLE CHANCE"
+ ?["1X","12","X2"]:[];
+ if(!names.length)return null;
 
- if(market==="DOUBLE CHANCE"){
-  if(o.length!==3)return null;
-  const p=normalise(o);
-  const names=["1X","12","X2"];
-  let best=p.indexOf(Math.max(...p));
-  return {
-   pick:names[best],
-   signal:(p[best]*100).toFixed(1)+"% relative odds signal",
-   score:scoreForOutcome(names[best]),
-   odds:o[best]
-  };
- }
- return null;
+ let best=p.indexOf(Math.max(...p));
+ return {
+  pick:names[best],
+  signal:(p[best]*100).toFixed(1)+"% relative odds signal",
+  score:scoreForOutcome(names[best]),
+  odds:o[best]
+ };
 }
 
 async function analyse(){
  const file=$("photo").files[0];
- if(!file){$("status").textContent="Please select a screenshot first.";return;}
+ if(!file){
+  $("status").textContent="Please select a screenshot first.";
+  return;
+ }
 
  $("results").innerHTML="";
  $("status").textContent="Reading screenshot... Please wait.";
@@ -178,34 +157,39 @@ async function analyse(){
    .filter(w=>w.text&&w.confidence>15)
    .sort((a,b)=>a.bbox.y0-b.bbox.y0||a.bbox.x0-b.bbox.x0);
 
-  // Group OCR words into visual lines using their vertical positions.
   let rows=[];
   for(const w of words){
    let cy=(w.bbox.y0+w.bbox.y1)/2;
-   let row=rows.find(r=>Math.abs(r.y-cy)<Math.max(12,(w.bbox.y1-w.bbox.y0)*0.65));
+   let row=rows.find(r=>Math.abs(r.y-cy)<
+    Math.max(12,(w.bbox.y1-w.bbox.y0)*0.65));
    if(!row){row={y:cy,words:[]};rows.push(row);}
    row.words.push(w);
-   row.y=row.words.reduce((s,x)=>s+(x.bbox.y0+x.bbox.y1)/2,0)/row.words.length;
+   row.y=row.words.reduce((s,x)=>
+    s+(x.bbox.y0+x.bbox.y1)/2,0)/row.words.length;
   }
 
   rows.sort((a,b)=>a.y-b.y);
-  let lines=rows.map(r=>clean(r.words.sort((a,b)=>a.bbox.x0-b.bbox.x0).map(w=>w.text).join(" "))).filter(Boolean);
+  let lines=rows.map(r=>clean(
+   r.words.sort((a,b)=>a.bbox.x0-b.bbox.x0)
+   .map(w=>w.text).join(" ")
+  )).filter(Boolean);
 
   let market=detectMarket(lines);
   let matches=extractMatches(lines);
 
   $("status").textContent=
-   "OCR completed.\n"+
-   matches.length+" possible match(es) found.\n"+
-   "Detected market: "+market;
+   "OCR completed.\n"+matches.length+
+   " possible match(es) found.\nDetected market: "+market;
 
   if(market==="UNKNOWN"){
-   $("results").innerHTML='<div class="result bad">Market not clearly detected. Please use a screenshot showing the market label (1X2 or Double Chance).</div>';
+   $("results").innerHTML=
+   '<div class="result bad">Market not clearly detected. Use a screenshot showing 1X2 or Double Chance.</div>';
    return;
   }
 
   if(!matches.length){
-   $("results").innerHTML='<div class="result bad">No readable match rows found. The screenshot layout may not be recognised.</div>';
+   $("results").innerHTML=
+   '<div class="result bad">No readable match rows found.</div>';
    return;
   }
 
@@ -219,8 +203,8 @@ async function analyse(){
     div.innerHTML=
      "<b>MATCH "+(i+1)+"</b><br>"+
      m.home+" vs "+m.away+"<br>"+
-     "Only "+m.odds.length+" valid odds found for this match.<br>"+
-     "<strong>NO PREDICTION — incomplete odds</strong><br>"+
+     "Only "+m.odds.length+" valid odds found.<br>"+
+     "<strong>NO PREDICTION — INCOMPLETE ODDS</strong><br>"+
      "Odds read: "+(m.odds.join(" / ")||"None");
    }else{
     div.innerHTML=
@@ -235,8 +219,8 @@ async function analyse(){
    $("results").appendChild(div);
   });
 
-  $("results").innerHTML +=
-   '<div class="result">⚠️ This version isolates odds by match. If the screenshot separates team names and odds into distant columns, OCR may still miss a match. No score or winner is guaranteed.</div>';
+  $("results").innerHTML+=
+   '<div class="result">⚠️ Odds are estimates, not guarantees. If the screenshot separates team names and odds into distant columns, OCR may still miss a match.</div>';
 
  }catch(e){
   $("status").textContent="OCR ERROR: "+e.message;
@@ -244,4 +228,4 @@ async function analyse(){
 }
 </script>
 </body>
-</html>
+ </html>
