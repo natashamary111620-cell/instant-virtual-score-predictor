@@ -1,290 +1,247 @@
-<!DOCTYPE html><html lang="en">
+<!DOCTYPE html>
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Instant Virtual AI Predictor V3</title>
-<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<title>Instant Virtual AI Predictor V4</title>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <style>
 *{box-sizing:border-box}
-body{margin:0;padding:15px;background:#101522;color:white;font-family:Arial}
-header{text-align:center;padding:12px}
-h1{color:#42e6ad}
-.card{background:#1d263a;padding:17px;border-radius:15px;margin:15px 0}
-button,input{width:100%;padding:14px;margin:8px 0;border-radius:9px;font-size:16px}
-input{background:#101522;color:white;border:1px solid #53617b}
-button{background:#42e6ad;color:#06130e;border:0;font-weight:bold}
-button:disabled{opacity:.5}
-img{width:100%;border-radius:10px;margin-top:10px}
-#status{background:#101522;padding:12px;border-radius:9px;line-height:1.5}
-.match{background:#101522;padding:14px;border-radius:11px;margin:12px 0}
-.pick{text-align:center;font-size:21px;font-weight:bold;padding:15px;background:#1d263a;border-radius:10px;margin:12px 0}
-.green{color:#42e6ad}
-.blue{color:#55b8ff}
-.yellow{color:#ffd166}
-.small{font-size:12px;color:#aebbd0;line-height:1.5}
-.score{font-size:26px;font-weight:bold;color:#42e6ad}
-.version{font-size:11px;color:#42e6ad}
+body{margin:0;padding:18px;background:#101522;color:#fff;font-family:Arial,sans-serif}
+.container{max-width:650px;margin:auto}
+h2{text-align:center;color:#42d9a0}
+p{color:#bdc7d7;line-height:1.5}
+.box{background:#1c2638;padding:16px;border-radius:12px;margin:14px 0}
+button,.upload{display:block;width:100%;padding:14px;background:#16a879;color:white;border:0;border-radius:9px;font-weight:bold;text-align:center;margin-top:12px}
+input{width:100%;margin-top:12px}
+#status{color:#ffd166;margin-top:12px;white-space:pre-wrap}
+.result{background:#202e42;border-left:4px solid #16c995;padding:14px;margin:13px 0;border-radius:8px;line-height:1.7}
+.bad{border-color:#ff6868}
+.small{font-size:13px;color:#b8c5d6}
+strong{color:#42d9a0}
 </style>
 </head>
 <body>
-<header>
-<h1>⚽ INSTANT VIRTUAL AI</h1>
-<p>Automatic Winner & Correct Score Predictor</p>
-<p class="small">1X2 + Double Chance • Up to 10 matches</p>
-<p class="version">VERSION 3.0 — SCORE CHECK ENABLED</p>
-</header><div class="card">
-<h2>📸 Upload SportyBet Screenshot</h2>
-<input type="file" id="photo" accept="image/*">
-<img id="preview" hidden>
-<button id="analyseBtn">ANALYSE ALL MATCHES</button>
-<div id="status">Upload your screenshot to begin.</div>
-</div><div class="card">
-<h2>🏆 PREDICTIONS</h2>
-<div id="results">Waiting for screenshot...</div>
-</div><div class="card">
-<h3>Important</h3>
-<p class="small">
-Predictions are mathematical estimates from visible odds. This tool cannot access SportyBet's private systems, predict hidden future results or guarantee wins. Virtual matches use random-number generation.
-</p>
-</div><script>
+<div class="container">
+<h2>⚽ INSTANT VIRTUAL AI</h2>
+<p style="text-align:center">Automatic Screenshot Match Analyser<br>VERSION 4.0 — MATCH ISOLATION ENABLED</p>
+
+<div class="box">
+<b>Upload SportyBet screenshot</b>
+<input id="photo" type="file" accept="image/*">
+<button onclick="analyse()">ANALYSE ALL MATCHES</button>
+<div id="status">Waiting for screenshot...</div>
+</div>
+
+<div id="results"></div>
+<div class="box small">
+Predictions are estimates, not guaranteed outcomes. Instant Virtual matches use random-number generation. Correct scores cannot be reliably determined from odds alone.
+</div>
+</div>
+
+<script>
 const $=id=>document.getElementById(id);
 
-$("photo").addEventListener("change",()=>{
- const f=$("photo").files[0];
- if(!f)return;
- $("preview").src=URL.createObjectURL(f);
- $("preview").hidden=false;
- $("status").textContent="Screenshot loaded. Tap ANALYSE ALL MATCHES.";
-});
-
-function poisson(k,l){
- let p=Math.exp(-l);
- for(let i=1;i<=k;i++)p*=l/i;
- return p;
+function clean(s){
+ return (s||"").replace(/[|]/g," ").replace(/\s+/g," ").trim();
 }
 
-function outcomeProb(h,a){
- let H=0,D=0,A=0;
- for(let x=0;x<=12;x++){
-  for(let y=0;y<=12;y++){
-   let p=poisson(x,h)*poisson(y,a);
-   if(x>y)H+=p;
-   else if(x===y)D+=p;
-   else A+=p;
-  }
- }
- let t=H+D+A;
- return [H/t,D/t,A/t];
+function oddsIn(s){
+ const matches=clean(s).match(/(?:^|\s)([1-9]\d?\.\d{2})(?=\s|$)/g)||[];
+ return matches.map(x=>Number(x.trim())).filter(x=>x>=1.01&&x<=30);
 }
 
-function fitGoals(target){
- let best={h:1.2,a:1,error:Infinity};
- for(let h=.2;h<=4.5;h+=.1){
-  for(let a=.2;a<=4.5;a+=.1){
-   let p=outcomeProb(h,a);
-   let e=p.reduce((s,v,i)=>s+(v-target[i])**2,0);
-   if(e<best.error)best={h,a,error:e};
-  }
- }
- return best;
+function isMatchLine(s){
+ return /\b(?:vs?\.?|v)\b/i.test(s) &&
+        !/\b(?:double chance|1x2|correct score|total goals)\b/i.test(s);
 }
 
-function bestScore(h,a,condition){
- let best=null;
- for(let x=0;x<=8;x++){
-  for(let y=0;y<=8;y++){
-   if(!condition(x,y))continue;
-   let p=poisson(x,h)*poisson(y,a);
-   if(!best||p>best.p)best={x,y,p};
-  }
- }
- return best;
-}
+function detectMarket(lines){
+ const all=lines.join(" ").toLowerCase();
 
-function esc(v){
- return String(v).replace(/[&<>"']/g,c=>({
- "&":"&amp;","<":"&lt;",">":"&gt;",
- '"':"&quot;","'":"&#039;"
- }[c]));
-}
+ if(/double\s*chance|\b1x\b|\bx2\b/.test(all) &&
+    !/\b1x2\b/.test(all)) return "DOUBLE CHANCE";
 
-function oddsFrom(s){
- return [...s.matchAll(/(?<![\d.])(\d{1,2}\.\d{1,2})(?![\d.])/g)]
- .map(x=>Number(x[1])).filter(x=>x>1&&x<=100);
-}
+ if(/\b1x2\b|home\s+draw\s+away/.test(all)) return "1X2";
 
-function marketFrom(text){
- let t=text.toLowerCase().replace(/\s+/g," ");
- if(/double\s*chance/.test(t))return "DC";
- if(/\b1x\b/.test(t)&&/\b12\b/.test(t)&&/\bx2\b/.test(t))return "DC";
- if(/\b1x2\b/.test(t)||/home\s+draw\s+away/.test(t))return "1X2";
  return "UNKNOWN";
 }
 
-function matchFrom(line){
- let m=line.match(/^(.{2,45}?)\s+(?:vs?\.?|v)\s+(.{2,45})$/i);
- if(!m)return null;
- return {home:m[1].trim(),away:m[2].trim()};
+function splitTeams(s){
+ let parts=s.split(/\b(?:vs?\.?|v)\b/i);
+ if(parts.length<2)return null;
+ let home=clean(parts[0]);
+ let away=clean(parts.slice(1).join(" "));
+ home=home.replace(/[^a-z0-9 '&.-]/gi,"").trim();
+ away=away.replace(/[^a-z0-9 '&.-]/gi,"").trim();
+ if(!home||!away)return null;
+ return {home,away};
 }
 
-function parseMatches(text){
- let lines=text.split(/\n/).map(x=>x.replace(/[|]/g," ").replace(/\s+/g," ").trim()).filter(Boolean);
- let matches=[],seen=new Set();
+/* Each match owns its own block.
+   Odds collection stops immediately at the next match. */
+function extractMatches(lines){
+ let starts=[];
+ lines.forEach((line,i)=>{
+  if(isMatchLine(line)) starts.push(i);
+ });
 
- for(let i=0;i<lines.length;i++){
-  let teams=matchFrom(lines[i]);
+ let output=[];
+
+ for(let n=0;n<starts.length;n++){
+  let start=starts[n];
+  let end=n+1<starts.length?starts[n+1]:lines.length;
+  let teamLine=lines[start];
+  let teams=splitTeams(teamLine);
   if(!teams)continue;
 
-  let odds=oddsFrom(lines[i]);
+  let block=lines.slice(start,end);
+  let found=[];
 
-  for(let j=i+1;odds.length<3&&j<Math.min(i+4,lines.length);j++){
-   if(/\b(?:vs?\.?|v)\b/i.test(lines[j]))break;
-   odds=odds.concat(oddsFrom(lines[j]));
+  for(let line of block){
+   found.push(...oddsIn(line));
   }
 
-  if(odds.length<3)continue;
+  // Remove duplicate OCR readings while preserving order.
+  found=found.filter((v,i,a)=>a.indexOf(v)===i);
 
-  let key=(teams.home+"|"+teams.away).toLowerCase();
-  if(seen.has(key))continue;
-  seen.add(key);
-
-  matches.push({...teams,odds:odds.slice(0,3)});
-  if(matches.length>=10)break;
+  output.push({
+   home:teams.home,
+   away:teams.away,
+   odds:found.slice(0,3)
+  });
  }
- return matches;
+ return output;
 }
 
-function predict(m,market){
- let H,D,A,q=m.odds.map(x=>1/x);
-
- if(market==="DC"){
-  let sum=q[0]+q[1]+q[2];
-  let p1=q[0]*2/sum;
-  let p12=q[1]*2/sum;
-  let px2=q[2]*2/sum;
-
-  H=(p1+p12-px2)/2;
-  D=(p1+px2-p12)/2;
-  A=(p12+px2-p1)/2;
-
-  if([H,D,A].some(x=>!Number.isFinite(x)||x<0))return null;
-  let total=H+D+A;
-  H/=total;D/=total;A/=total;
- }else{
-  let total=q.reduce((s,v)=>s+v,0);
-  H=q[0]/total;D=q[1]/total;A=q[2]/total;
- }
-
- let picks;
-
- if(market==="DC"){
-  picks=[
-   {name:"1X",label:m.home+" or Draw",p:H+D,odd:m.odds[0],valid:(x,y)=>x>=y},
-   {name:"12",label:"Either team wins",p:H+A,odd:m.odds[1],valid:(x,y)=>x!==y},
-   {name:"X2",label:"Draw or "+m.away,p:D+A,odd:m.odds[2],valid:(x,y)=>x<=y}
-  ];
- }else{
-  picks=[
-   {name:"HOME WIN",label:m.home,p:H,odd:m.odds[0],valid:(x,y)=>x>y},
-   {name:"DRAW",label:"Draw",p:D,odd:m.odds[1],valid:(x,y)=>x===y},
-   {name:"AWAY WIN",label:m.away,p:A,odd:m.odds[2],valid:(x,y)=>x<y}
-  ];
- }
-
- picks.sort((a,b)=>b.p-a.p);
- let best=picks[0];
- let goals=fitGoals([H,D,A]);
-
- // Crucial: score must satisfy the selected outcome.
- let score=bestScore(goals.h,goals.a,best.valid);
- if(!score)return null;
-
- return {home:m.home,away:m.away,market,odds:m.odds,best,score};
+function normalise(values){
+ let inv=values.map(v=>1/v);
+ let total=inv.reduce((a,b)=>a+b,0);
+ return inv.map(v=>v/total);
 }
 
-async function analyseScreenshot(){
- let file=$("photo").files[0];
- if(!file){$("status").textContent="Upload a screenshot first.";return;}
- if(typeof Tesseract==="undefined"){ $("status").textContent="OCR unavailable. Check internet.";return;}
+function scoreForOutcome(outcome){
+ // These are illustrative score guesses, not calculated certainties.
+ if(outcome==="HOME WIN")return "2 - 1";
+ if(outcome==="DRAW")return "1 - 1";
+ if(outcome==="AWAY WIN")return "1 - 2";
+ if(outcome==="1X")return "1 - 0";
+ if(outcome==="12")return "2 - 1";
+ if(outcome==="X2")return "0 - 1";
+ return "Not reliable";
+}
 
- $("analyseBtn").disabled=true;
- $("results").textContent="Reading screenshot...";
- let worker;
+function predict(match,market){
+ const o=match.odds;
+
+ if(market==="1X2"){
+  if(o.length!==3)return null;
+  const p=normalise(o);
+  const names=["HOME WIN","DRAW","AWAY WIN"];
+  let best=p.indexOf(Math.max(...p));
+  return {
+   pick:names[best],
+   signal:(p[best]*100).toFixed(1)+"%",
+   score:scoreForOutcome(names[best]),
+   odds:o[best]
+  };
+ }
+
+ if(market==="DOUBLE CHANCE"){
+  if(o.length!==3)return null;
+  const p=normalise(o);
+  const names=["1X","12","X2"];
+  let best=p.indexOf(Math.max(...p));
+  return {
+   pick:names[best],
+   signal:(p[best]*100).toFixed(1)+"% relative odds signal",
+   score:scoreForOutcome(names[best]),
+   odds:o[best]
+  };
+ }
+ return null;
+}
+
+async function analyse(){
+ const file=$("photo").files[0];
+ if(!file){$("status").textContent="Please select a screenshot first.";return;}
+
+ $("results").innerHTML="";
+ $("status").textContent="Reading screenshot... Please wait.";
 
  try{
-  worker=await Tesseract.createWorker("eng",1,{
-   workerPath:"https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js",
-   corePath:"https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1/tesseract-core.wasm.js",
-   langPath:"https://tessdata.projectnaptha.com/4.0.0",
-   logger:m=>{
-    if(m.status)$("status").textContent=m.status+
-     (m.progress?" "+Math.round(m.progress*100)+"%":"");
-   }
-  });
+  const worker=await Tesseract.createWorker("eng");
+  const {data}=await worker.recognize(file);
+  await worker.terminate();
 
-  let img=new Image();
-  img.src=URL.createObjectURL(file);
-  await img.decode();
+  let words=(data.words||[])
+   .filter(w=>w.text&&w.confidence>15)
+   .sort((a,b)=>a.bbox.y0-b.bbox.y0||a.bbox.x0-b.bbox.x0);
 
-  let canvas=document.createElement("canvas");
-  let scale=Math.min(1,2200/img.naturalWidth);
-  canvas.width=Math.round(img.naturalWidth*scale);
-  canvas.height=Math.round(img.naturalHeight*scale);
-  canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);
+  // Group OCR words into visual lines using their vertical positions.
+  let rows=[];
+  for(const w of words){
+   let cy=(w.bbox.y0+w.bbox.y1)/2;
+   let row=rows.find(r=>Math.abs(r.y-cy)<Math.max(12,(w.bbox.y1-w.bbox.y0)*0.65));
+   if(!row){row={y:cy,words:[]};rows.push(row);}
+   row.words.push(w);
+   row.y=row.words.reduce((s,x)=>s+(x.bbox.y0+x.bbox.y1)/2,0)/row.words.length;
+  }
 
-  let result=await worker.recognize(canvas);
-  let text=result.data.text||"";
-  let market=marketFrom(text);
+  rows.sort((a,b)=>a.y-b.y);
+  let lines=rows.map(r=>clean(r.words.sort((a,b)=>a.bbox.x0-b.bbox.x0).map(w=>w.text).join(" "))).filter(Boolean);
+
+  let market=detectMarket(lines);
+  let matches=extractMatches(lines);
+
+  $("status").textContent=
+   "OCR completed.\n"+
+   matches.length+" possible match(es) found.\n"+
+   "Detected market: "+market;
 
   if(market==="UNKNOWN"){
-   $("status").textContent="Market heading not recognised. Show the market name and odds in your screenshot.";
-   $("results").textContent="Market unclear. No predictions made.";
+   $("results").innerHTML='<div class="result bad">Market not clearly detected. Please use a screenshot showing the market label (1X2 or Double Chance).</div>';
    return;
   }
 
-  let rows=parseMatches(text);
-  if(!rows.length){
-   $("status").textContent="No complete matches found. Make sure team names and three odds are visible.";
-   $("results").textContent="No readable matches found.";
+  if(!matches.length){
+   $("results").innerHTML='<div class="result bad">No readable match rows found. The screenshot layout may not be recognised.</div>';
    return;
   }
 
-  let predictions=rows.map(m=>predict(m,market)).filter(Boolean);
+  matches.slice(0,10).forEach((m,i)=>{
+   let pred=predict(m,market);
+   let div=document.createElement("div");
+   div.className="result";
 
-  $("status").textContent=predictions.length+
-   " match(es) analysed. Market: "+(market==="DC"?"DOUBLE CHANCE":"1X2")+
-   ". Some unreadable matches may be missed.";
+   if(!pred){
+    div.classList.add("bad");
+    div.innerHTML=
+     "<b>MATCH "+(i+1)+"</b><br>"+
+     m.home+" vs "+m.away+"<br>"+
+     "Only "+m.odds.length+" valid odds found for this match.<br>"+
+     "<strong>NO PREDICTION — incomplete odds</strong><br>"+
+     "Odds read: "+(m.odds.join(" / ")||"None");
+   }else{
+    div.innerHTML=
+     "<b>MATCH "+(i+1)+" • "+market+"</b><br>"+
+     m.home+" vs "+m.away+"<br>"+
+     "Strongest odds selection: <strong>"+pred.pick+"</strong><br>"+
+     "Selected odds: "+pred.odds.toFixed(2)+"<br>"+
+     "Relative odds signal: "+pred.signal+"<br>"+
+     "Estimated main correct score: <strong>"+pred.score+"</strong><br>"+
+     "Odds read: "+m.odds.map(x=>x.toFixed(2)).join(" / ");
+   }
+   $("results").appendChild(div);
+  });
 
-  if(!predictions.length){
-   $("results").textContent="No valid estimates. Please check the screenshot.";
-   return;
-  }
-
-  $("results").innerHTML=predictions.map((m,i)=>{
-   let b=m.best;
-   let cls=b.p>=.65?"green":b.p>=.45?"yellow":"blue";
-
-   return `<div class="match">
-    <p class="small">MATCH ${i+1} • ${m.market==="DC"?"DOUBLE CHANCE":"1X2"}</p>
-    <h3>${esc(m.home)} vs ${esc(m.away)}</h3>
-    <div class="pick ${cls}">🏆 ${esc(b.name)}<br>${esc(b.label)}</div>
-    <p><b>SELECTED ODDS:</b> <span class="green">${b.odd.toFixed(2)}</span></p>
-    <p><b>MODEL ESTIMATE:</b> ${(b.p*100).toFixed(2)}%</p>
-    <p><b>MAIN CORRECT SCORE:</b></p>
-    <div class="score">${m.score.x} - ${m.score.y}</div>
-    <p class="small">Odds read: ${m.odds.map(x=>x.toFixed(2)).join(" / ")}</p>
-    <p class="small">Score is constrained to agree with the selected outcome. It is not a guaranteed result.</p>
-   </div>`;
-  }).join("");
+  $("results").innerHTML +=
+   '<div class="result">⚠️ This version isolates odds by match. If the screenshot separates team names and odds into distant columns, OCR may still miss a match. No score or winner is guaranteed.</div>';
 
  }catch(e){
-  $("status").textContent="ERROR: "+e.message;
- }finally{
-  if(worker)try{await worker.terminate()}catch(e){}
-  $("analyseBtn").disabled=false;
+  $("status").textContent="OCR ERROR: "+e.message;
  }
 }
-
-$("analyseBtn").addEventListener("click",analyseScreenshot);
-</script></body>
-       </html>
+</script>
+</body>
+</html>
